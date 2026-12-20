@@ -1,0 +1,13 @@
+/private/
+*.apk
+*.aab
+*.jks
+*.p12
+*.keystore
+*.properties
+.env
+/build/
+.gradle/
+__pycache__/
+*.pyc
+/Work-Space/
