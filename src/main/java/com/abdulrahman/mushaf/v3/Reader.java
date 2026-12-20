@@ -243,8 +243,40 @@ public class Reader extends Activity {
  for(int i=0;i<6;i+=2){LinearLayout line=box(true);for(int k=i;k<i+2;k++){if(k>i)line.addView(new View(this),dp(10),1);LinearLayout tile=box(false);tile.setGravity(Gravity.CENTER);tile.setPadding(dp(4),dp(12),dp(4),dp(8));tile.setBackground(round(card,19));badge(tile,new int[]{0,1,3,4,5,2}[k],night?0xffa2bcff:new int[]{0xff365ad7,0xff00777c,0xff954059,0xff7652be,0xff267155,0xff42507f}[k]);TextView caption=tx(label[k],17,ink);caption.setGravity(Gravity.CENTER);tile.addView(caption,W,H);tap(tile,functions[k]);flex(line,tile);}put(line);}
  heading("مكتبتك");row("٤ مصاحف على الجهاز","حفص عن عاصم • متاحة دون اتصال","تبديل",this::library);
  }
+ void downloads(){
+     panel("تحميل مصاحف إضافية");
+     put(tx("نزّل الملف من صفحة الطبعة، ثم افتحه من التنزيلات بقارئ المستندات. البحث والتسميع للطبعات المدمجة فقط.",15,muted));
+     downloadRow("ورش عن نافع","warsh");
+     downloadRow("قالون عن نافع","qaloon");
+     row("فتح ملف محفوظ","اختر مصحفًا من جهازك","فتح",()->{
+         Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/pdf");
+         pick.addCategory(Intent.CATEGORY_OPENABLE);
+         try{startActivityForResult(pick,81);}
+         catch(ActivityNotFoundException e){Toast.makeText(this,"لا يوجد منتقي ملفات",Toast.LENGTH_LONG).show();}
+     });
+ }
+
+ void downloadRow(String name,String key){
+     row(name,"مصحف المدينة · ملف مستقل","تحميل",()->{
+         android.net.Uri link=android.net.Uri.parse("https://surahquran.com/"+key+"-pdf.html");
+         try{startActivity(new Intent(Intent.ACTION_VIEW,link));}
+         catch(ActivityNotFoundException e){Toast.makeText(this,"يلزم متصفح لفتح المصدر",Toast.LENGTH_LONG).show();}
+     });
+ }
+
+ @Override protected void onActivityResult(int request,int result,Intent data){
+     super.onActivityResult(request,result,data);
+     if(request!=81 || result!=RESULT_OK || data==null || data.getData()==null)return;
+     if(!"content".equals(data.getData().getScheme()))return;
+     Intent view=new Intent(Intent.ACTION_VIEW).setDataAndType(data.getData(),"application/pdf");
+     view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+     try{startActivity(view);}
+     catch(ActivityNotFoundException | SecurityException e){
+         Toast.makeText(this,"تعذر فتح الملف. تأكد من وجود قارئ مستندات.",Toast.LENGTH_LONG).show();
+     }
+ }
  void library(){
- panel("مكتبة المصاحف");heading("حفص عن عاصم  •  ٤ طبعات مدمجة");
+ panel("مكتبة المصاحف");row("تحميل مصاحف إضافية","ورش وقالون · ملفات مستقلة","عرض",this::downloads);heading("حفص عن عاصم  •  ٤ طبعات مدمجة");
  for(int n=0;n<4;n++){
  int k=n;LinearLayout l=box(true);l.setBackground(round(card,20));l.setPadding(dp(12),dp(14),dp(12),dp(14));
  l.addView(new Cover(n),dp(68),dp(94));LinearLayout info=box(false);
