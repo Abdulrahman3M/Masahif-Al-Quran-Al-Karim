@@ -1,4 +1,6 @@
 package com.abdulrahman.mushaf.v3;
+import com.abdulrahman.mushaf.v3.ui.ReaderDock;
+import com.abdulrahman.mushaf.v3.data.EditionStore;
 import android.app.*;
 import android.os.*;
 import android.content.*;
@@ -18,7 +20,7 @@ public class Reader extends Activity {
  Page canvas; TextView pageLabel; JSONArray verses,pages; String[] search,names=new String[115];int[] starts=new int[115];
  int page,selected=-1,green=0xff192346,gold=0xffba8c44,paper,ink,red,muted,card,bg,teal;
  boolean night,visible=true,practice;HashSet<Integer> revealed=new HashSet<>();
- Typeface q,bold,medium,uth;int edition,limit;String[] files={"Shamarly","Hafs","1422","1439"},titles={"الشمرلي المصري","المدينة ١٤٠٥هـ","المدينة ١٤٢٢هـ","المدينة ١٤٣٩هـ"};int[] loc;
+ Typeface q,bold,medium,uth;int edition,limit;String[] titles={"الشمرلي المصري","المدينة ١٤٠٥هـ","المدينة ١٤٢٢هـ","المدينة ١٤٣٩هـ"};int[] loc;
  int accent=0xff385bd7;boolean busy;
  Typeface qUnused; LruCache<Integer,Typeface> cache=new LruCache<>(6);
  int dp(float a){return Math.round(a*getResources().getDisplayMetrics().density);}
@@ -29,7 +31,7 @@ public class Reader extends Activity {
  String ref(int j){return v(j).optString(1)+"  ·  الآية "+ar(v(j).optInt(2))+"  ·  ص "+ar(loc[j]);}
  void colors(){
  night=pref.getBoolean("night",false);
- paper=night?0xff131b31:pref.getInt("paper",0xfffff9eb);
+ paper=night?0xff131b31:pref.getInt("paper",Color.WHITE);
  ink=night?0xfff5efdf:pref.getInt("ink",0xff201b13);
  red=night?0xffff8780:pref.getInt("red",0xffbd2836);
  muted=night?0xffb7c4db:0xff546383;card=night?0xff212b43:Color.WHITE;bg=night?0xff10172b:0xfff0f3fb;teal=night?0xffa7ccff:0xff304abb;
@@ -50,13 +52,11 @@ public class Reader extends Activity {
  if(tag!=null){TextView a=tx(tag,13,teal);a.setBackground(round(0x1785a5ff,12));l.addView(a);}
  if(r!=null)tap(l,r);put(l);}
  public void onCreate(Bundle saved){
- super.onCreate(saved);bold=Typeface.createFromAsset(getAssets(),"bold.ttf");medium=Typeface.createFromAsset(getAssets(),"medium.ttf");uth=Typeface.createFromAsset(getAssets(),"39.ttf");pref=getSharedPreferences("reader2",0);colors();edition=pref.getInt("edition",0);page=pref.getInt("page",1);
+ super.onCreate(saved);bold=Typeface.createFromAsset(getAssets(),"bold.ttf");medium=Typeface.createFromAsset(getAssets(),"medium.ttf");uth=Typeface.createFromAsset(getAssets(),"39.ttf");pref=getSharedPreferences("reader2",0);colors();edition=pref.getInt("edition",0);if(edition<0||edition>=titles.length)edition=0;page=pref.getInt("page",1);
  root=new FrameLayout(this);root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);root.setBackgroundColor(paper);
  root.setOnApplyWindowInsetsListener((a,w)->{a.setPadding(w.getSystemWindowInsetLeft(),w.getSystemWindowInsetTop(),w.getSystemWindowInsetRight(),w.getSystemWindowInsetBottom());return w;});
  setContentView(root);LinearLayout splash=box(false);splash.setGravity(17);ImageView logo=new ImageView(this);logo.setImageResource(getApplicationInfo().icon);splash.addView(logo,dp(96),dp(96));splash.addView(tx("مصاحف القرآن الكريم",22,teal));splash.addView(tx("حفص عن عاصم",14,muted));root.addView(splash);
- new Thread(()->{try(InputStream in=getAssets().open(files[edition]+".mushaf");ByteArrayOutputStream out=new ByteArrayOutputStream()){
- byte[] b=new byte[32768];int n;while((n=in.read(b))>0)out.write(b,0,n);
- JSONArray all=new JSONArray(out.toString("UTF-8"));verses=all.getJSONArray(0);pages=all.getJSONArray(1);
+ new Thread(()->{try{JSONArray all=EditionStore.read(getAssets(),edition);verses=all.getJSONArray(0);pages=all.getJSONArray(1);
  search=new String[verses.length()];for(int j=0;j<search.length;j++){JSONArray a=v(j);if(a.optInt(2)==1){starts[a.optInt(0)]=j;names[a.optInt(0)]=a.optString(1);}search[j]=norm(a.optString(4));}
  q=uth;reindex();font(1);font(page);runOnUiThread(this::start);
  }catch(Exception e){runOnUiThread(()->splash.addView(tx("تعذر فتح بيانات المصحف",16,red)));}}).start();}
@@ -69,17 +69,21 @@ public class Reader extends Activity {
  void change(int target){
  if(busy)return;if(target==edition){hide();return;}
  int id=anchor();busy=true;Toast.makeText(this,"فتح "+titles[target],0).show();
- new Thread(()->{try(InputStream in=getAssets().open(files[target]+".mushaf");ByteArrayOutputStream out=new ByteArrayOutputStream()){
- byte[] buf=new byte[32768];int n;while((n=in.read(buf))>0)out.write(buf,0,n);JSONArray next=new JSONArray(out.toString("UTF-8")).getJSONArray(1);
- runOnUiThread(()->{edition=target;pages=next;reindex();busy=false;pref.edit().putInt("edition",target).apply();go(loc[id],id);});
+ new Thread(()->{try{JSONArray next=EditionStore.read(getAssets(),target).getJSONArray(1);runOnUiThread(()->{edition=target;pages=next;reindex();busy=false;pref.edit().putInt("edition",target).apply();go(loc[id],id);});
  }catch(Exception e){runOnUiThread(()->{busy=false;Toast.makeText(this,"تعذر فتح المصحف",0).show();});}}).start();}
  void start(){
  root.removeAllViews();canvas=new Page();root.addView(canvas);
  bar=box(true);bar.setPadding(dp(6),0,dp(6),0);bar.addView(icon(7,"الرئيسية",this::home));pageLabel=action("",this::jump);pageLabel.setTypeface(bold);pageLabel.setTextSize(16);flex(bar,pageLabel);bar.addView(icon(1,"بحث",this::find));bar.addView(icon(2,"الإعدادات",this::settings));root.addView(bar,new FrameLayout.LayoutParams(W,dp(55),Gravity.TOP));
- dock=box(true);dock.setBackground(grad(0xff263969,0xff111a36,25));dock.setElevation(dp(3));dock.setGravity(17);
+ dock=box(true);dock.setBackground(grad(0xff17254c,0xff243f92,18));dock.setElevation(dp(3));dock.setGravity(17);
  String[] labels={"الفهرس","المصاحف","علاماتي","تسميع"};Runnable[] funcs={()->index(0),this::library,this::marks,this::test};
- for(int i=0;i<4;i++){LinearLayout cell=box(false);cell.setGravity(17);Glyph g=new Glyph(new int[]{0,3,4,5}[i]);g.color=new int[]{0xffa4dfff,0xffffda90,0xffc7baff,0xff81e7d4}[i];cell.addView(g,dp(35),dp(35));TextView a=tx(labels[i],14,Color.WHITE);a.setPadding(0,0,0,0);cell.addView(a);tap(cell,funcs[i]);flex(dock,cell);}
- FrameLayout.LayoutParams pos=new FrameLayout.LayoutParams(W,dp(72),Gravity.BOTTOM);pos.setMargins(dp(14),0,dp(14),dp(9));root.addView(dock,pos);visible=pref.getBoolean("show",true);refresh();if(!pref.getBoolean("visited",false)){home();pref.edit().putBoolean("visited",true).apply();}
+ int[] icons={0,3,4,5};
+ for(int i=0;i<labels.length;i++){
+     Glyph glyph=new Glyph(icons[i]);
+     glyph.color=i==1?0xffffda90:0xffe1ecff;
+     LinearLayout cell=ReaderDock.item(glyph,tx(labels[i],14,Color.WHITE),dp(29),funcs[i]);
+     cell.setForeground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x40ffffff),null,round(Color.WHITE,14)));
+     flex(dock,cell);
+ } FrameLayout.LayoutParams pos=new FrameLayout.LayoutParams(W,dp(72),Gravity.BOTTOM);pos.setMargins(dp(14),0,dp(14),dp(9));root.addView(dock,pos);visible=pref.getBoolean("show",true);refresh();if(!pref.getBoolean("visited",false)){home();pref.edit().putBoolean("visited",true).apply();}
  }
  Glyph icon(int k,String desc,Runnable f){Glyph g=new Glyph(k);g.setContentDescription(desc);g.setLayoutParams(new LinearLayout.LayoutParams(dp(46),dp(46)));tap(g,f);return g;}
  class Glyph extends View{
@@ -89,7 +93,7 @@ public class Reader extends Activity {
  }
  GradientDrawable grad(int a,int b,int r){GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{a,b});g.setCornerRadius(dp(r));return g;}
  void badge(LinearLayout parent,int icon,int col){Glyph g=new Glyph(icon);g.color=col;g.setBackground(round((col&0xffffff)|0x1a000000,15));parent.addView(g,dp(46),dp(46));}
-  void refresh(){root.setBackgroundColor(paper);bar.setVisibility(visible?0:8);dock.setVisibility(visible?0:8);pageLabel.setTextColor(teal);pageLabel.setText(practice?"إنهاء التسميع":titles[edition]+"  ·  "+ar(page));for(int i=0;i<bar.getChildCount();i++)if(bar.getChildAt(i) instanceof Glyph)((Glyph)bar.getChildAt(i)).color=teal;canvas.invalidate();bar.invalidate();}
+  void refresh(){root.setBackgroundColor(paper);bar.setVisibility(visible?0:8);dock.setVisibility(visible?0:8);dock.getChildAt(3).setBackground(practice?round(0xff126960,14):null);dock.getChildAt(3).setSelected(practice);pageLabel.setTextColor(teal);pageLabel.setText(practice?"إنهاء التسميع":titles[edition]+"  ·  "+ar(page));for(int i=0;i<bar.getChildCount();i++)if(bar.getChildAt(i) instanceof Glyph)((Glyph)bar.getChildAt(i)).color=teal;canvas.invalidate();bar.invalidate();}
  void go(int p,int j){if(p<1||p>limit)return;hide();page=p;selected=j;revealed.clear();pref.edit().putInt("page",p).apply();refresh();}
  void open(int j){go(loc[j],j);}
  void test(){practice=!practice;revealed.clear();selected=-1;visible=true;refresh();Toast.makeText(this,practice?"المس الآية لكشفها ثم المسها لإخفائها":"انتهى التسميع",0).show();}
@@ -232,11 +236,11 @@ public class Reader extends Activity {
  for(int y:new int[]{20,101}){b.setColor(0xffffdb8e);c.drawLine(26,y,62,y,b);c.drawCircle(44,y,3,b);}
  }}
  void home(){panel("مصاحف القرآن الكريم");
- LinearLayout hero=box(true);hero.setPadding(dp(16),dp(22),dp(16),dp(22));hero.setBackground(grad(0xff3d56a2,0xff121f43,23));
+ LinearLayout hero=box(true);hero.setPadding(dp(16),dp(22),dp(16),dp(22));hero.setBackground(grad(0xff294cc1,0xff13234b,18));
  LinearLayout info=box(false);info.addView(tx("متابعة القراءة",15,0xffffda90));info.addView(tx("سورة "+v(anchor()).optString(1),24,Color.WHITE));info.addView(tx(titles[edition]+"  •  ص "+ar(page),15,0xffe1e8ff));flex(hero,info);hero.addView(new Cover(edition),dp(80),dp(111));tap(hero,this::hide);put(hero);
  heading("الوصول السريع");
  String[] label={"الفهرس","البحث","المصاحف","علاماتي","التسميع","الإعدادات"};Runnable[] functions={()->index(0),this::find,this::library,this::marks,()->{hide();test();},this::settings};
- for(int i=0;i<6;i+=2){LinearLayout line=box(true);for(int k=i;k<i+2;k++){if(k>i)line.addView(new View(this),dp(10),1);LinearLayout tile=box(false);tile.setPadding(dp(13),dp(12),dp(13),dp(8));tile.setBackground(round(card,19));badge(tile,new int[]{0,1,3,4,5,2}[k],night?0xffa2bcff:new int[]{0xff365ad7,0xff00777c,0xff954059,0xff7652be,0xff267155,0xff42507f}[k]);tile.addView(tx(label[k],17,ink));tap(tile,functions[k]);flex(line,tile);}put(line);}
+ for(int i=0;i<6;i+=2){LinearLayout line=box(true);for(int k=i;k<i+2;k++){if(k>i)line.addView(new View(this),dp(10),1);LinearLayout tile=box(false);tile.setGravity(Gravity.CENTER);tile.setPadding(dp(4),dp(12),dp(4),dp(8));tile.setBackground(round(card,19));badge(tile,new int[]{0,1,3,4,5,2}[k],night?0xffa2bcff:new int[]{0xff365ad7,0xff00777c,0xff954059,0xff7652be,0xff267155,0xff42507f}[k]);TextView caption=tx(label[k],17,ink);caption.setGravity(Gravity.CENTER);tile.addView(caption,W,H);tap(tile,functions[k]);flex(line,tile);}put(line);}
  heading("مكتبتك");row("٤ مصاحف على الجهاز","حفص عن عاصم • متاحة دون اتصال","تبديل",this::library);
  }
  void library(){
