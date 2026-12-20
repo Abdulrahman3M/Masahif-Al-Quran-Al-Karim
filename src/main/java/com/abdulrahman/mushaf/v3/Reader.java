@@ -1,6 +1,7 @@
 package com.abdulrahman.mushaf.v3;
 import com.abdulrahman.mushaf.v3.ui.ReaderDock;
 import com.abdulrahman.mushaf.v3.data.EditionStore;
+import com.abdulrahman.mushaf.v3.search.VerseMatcher;
 import android.app.*;
 import android.os.*;
 import android.content.*;
@@ -200,10 +201,97 @@ public class Reader extends Activity {
  void verse(int j){panel(ref(j));put(ayah(j));row("المتشابهات اللفظية","حسب أطول عبارة مشتركة","‹",()->similar(j));row("نسخ الآية","بالرسم العثماني","نسخ",()->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText(ref(j),v(j).optString(3)));hide();});
  String key="note"+j;EditText e=field("أضف ملاحظة اختيارية");e.setSingleLine(false);e.setText(pref.getString(key,""));row("حفظ في علاماتي","","حفظ",()->{pref.edit().putString(key,e.getText().toString()).apply();hide();});if(pref.contains(key))row("إزالة العلامة والملاحظة","","حذف",()->new AlertDialog.Builder(this).setMessage("حذف هذه العلامة وملاحظتها؟").setPositiveButton("حذف",(d,b)->{pref.edit().remove(key).apply();hide();}).setNegativeButton("رجوع",null).show());}
  void marks(){panel("علاماتي");int n=0;for(int j=0;j<search.length;j++)if(pref.contains("note"+j)){int id=j;row(ref(j),pref.getString("note"+j,""),"فتح",()->open(id));n++;}if(n==0)row("ابدأ بحفظ آية","اضغط مطولًا على أي آية ثم اختر حفظ في علاماتي.",null,null);}
- void similar(int j){panel("المتشابهات اللفظية");put(ayah(j));heading("نتائج آلية حسب تتابع الكلمات");String[] a=search[j].split(" ");ArrayList<Integer> hits=new ArrayList<>();int[] score=new int[search.length];
- for(int k=0;k<search.length;k++){if(k==j)continue;String s=" "+search[k]+" ";for(int i=0;i<a.length;i++){String part=" ";for(int n=i;n<a.length;n++){part+=a[n]+" ";if(!s.contains(part))break;score[k]=Math.max(score[k],n-i+1);}}if(score[k]>=2||search[k].equals(search[j]))hits.add(k);}
- hits.sort((x,y)->score[y]-score[x]);if(hits.isEmpty())heading("لم نجد عبارة مشتركة");results(hits,0);}
- void toggle(String name,String key,boolean def){
+ void chooseVerse(int source){
+     panel(source<0?"البحث عن المتشابهات":"اختر آية للمقارنة");
+     EditText input=field("عبارة أو مرجع مثل ٢:٢٥٥");
+     if(source>=0)put(ayah(source));
+     int fixed=body.getChildCount();
+     Runnable lookup=()->{
+         body.removeViews(fixed,body.getChildCount()-fixed);
+         String query=norm(input.getText().toString());
+         if(query.isEmpty())return;
+         for(int n=0;n<10;n++)query=query.replace((char)('٠'+n),(char)('0'+n));
+         ArrayList<Integer> ids=new ArrayList<>();
+         for(int i=0;i<search.length;i++){
+             if(i==source)continue;
+             if(search[i].contains(query)||query.equals(v(i).optInt(0)+":"+v(i).optInt(2)))ids.add(i);
+         }
+         heading(ar(ids.size())+" نتيجة");
+         comparisonRows(source,ids,0);
+     };
+     input.addTextChangedListener(new TextWatcher(){
+         public void beforeTextChanged(CharSequence s,int i,int n,int c){}
+         public void onTextChanged(CharSequence s,int i,int n,int c){}
+         public void afterTextChanged(Editable s){input.removeCallbacks(lookup);input.postDelayed(lookup,240);}
+     });
+     input.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+         public void onViewAttachedToWindow(View view){}
+         public void onViewDetachedFromWindow(View view){input.removeCallbacks(lookup);}
+     });
+ }
+
+ void comparisonRows(int source,List<Integer> ids,int offset){
+     int end=Math.min(offset+12,ids.size());
+     for(int i=offset;i<end;i++){
+         int id=ids.get(i);
+         LinearLayout cell=box(false);
+         cell.setBackground(round(card,16));
+         cell.addView(tx(ref(id)+(source<0?"  ·  المتشابهات":"  ·  مقارنة"),14,teal));
+         cell.addView(ayah(id));
+         tap(cell,()->{if(source<0)similar(id);else compareVerses(source,id);});
+         put(cell);
+     }
+     if(end<ids.size())put(action("عرض المزيد",()->{
+         body.removeViewAt(body.getChildCount()-1);
+         comparisonRows(source,ids,end);
+     }));
+ }
+
+ void similar(int source){
+     panel("المتشابهات اللفظية");
+     heading(ref(source));
+     put(ayah(source));
+     put(action("اختيار آية أخرى للمقارنة",()->chooseVerse(source)));
+     LinearLayout owner=body;
+     heading("جارٍ البحث عن عبارات مشتركة…");
+     new Thread(()->{
+         List<Integer> ids=VerseMatcher.matches(search,source);
+         runOnUiThread(()->{
+             if(isDestroyed()||sheet==null||owner!=body)return;
+             body.removeViewAt(body.getChildCount()-1);
+             heading(ids.isEmpty()?"لم نجد تطابقًا أو كلمتين متتاليتين":ar(ids.size())+" نتيجة · الأطول اشتراكًا أولًا");
+             comparisonRows(source,ids,0);
+         });
+     }).start();
+ }
+
+ void compareVerses(int first,int second){
+     panel("مقارنة الآيات");
+     int[] ids={first,second};
+     String[] texts={v(first).optString(3),v(second).optString(3)};
+     boolean[][] shared=VerseMatcher.shared(texts[0].split(" "),texts[1].split(" "));
+     heading(texts[0].equals(texts[1])?"النصّان متطابقان":"التظليل يبيّن اختلاف الكلمات أو ضبطها");
+     for(int side=0;side<2;side++){
+         int id=ids[side];
+         heading(ref(id));
+         TextView text=ayah(id);
+         SpannableString marked=new SpannableString(texts[side]);
+         int start=0;
+         for(boolean same:shared[side]){
+             int end=texts[side].indexOf(' ',start);
+             if(end<0)end=marked.length();
+             if(!same)marked.setSpan(new android.text.style.BackgroundColorSpan(
+                     side==0?0x66efa929:0x6631bba6),start,end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+             start=end+1;
+         }
+         text.setText(marked);
+         put(text);
+         put(action("فتح في المصحف",()->open(id)));
+     }
+     put(action("العودة إلى المتشابهات",()->similar(first)));
+     put(action("مقارنة بآية أخرى",()->chooseVerse(first)));
+ }
+  void toggle(String name,String key,boolean def){
  LinearLayout a=box(true);a.setPadding(dp(7),dp(6),dp(10),dp(6));a.setBackground(round(card,15));badge(a,name.contains("ليلي")?10:name.contains("تلوين")||name.contains("ربّ")||name.contains("الجلالة")?6:2,teal);flex(a,tx(name,16,ink));Switch s=new Switch(this);s.setChecked(pref.getBoolean(key,def));s.setContentDescription(name);s.setThumbTintList(android.content.res.ColorStateList.valueOf(s.isChecked()?0xff5269da:0xffa7b7b1));s.setOnCheckedChangeListener((b,on)->{pref.edit().putBoolean(key,on).apply();s.setThumbTintList(android.content.res.ColorStateList.valueOf(on?0xff5269da:0xffa7b7b1));colors();refresh();if(key.equals("night"))settings();else preview.invalidate();});a.addView(s);tap(a,s::toggle);put(a);}
  Page preview;
  void palette(String key,String title,int[] values,int chosen){
@@ -238,7 +326,7 @@ public class Reader extends Activity {
  void home(){panel("مصاحف القرآن الكريم");
  LinearLayout hero=box(true);hero.setPadding(dp(16),dp(22),dp(16),dp(22));hero.setBackground(grad(0xff294cc1,0xff13234b,18));
  LinearLayout info=box(false);info.addView(tx("متابعة القراءة",15,0xffffda90));info.addView(tx("سورة "+v(anchor()).optString(1),24,Color.WHITE));info.addView(tx(titles[edition]+"  •  ص "+ar(page),15,0xffe1e8ff));flex(hero,info);hero.addView(new Cover(edition),dp(80),dp(111));tap(hero,this::hide);put(hero);
- heading("الوصول السريع");
+ row("المتشابهات اللفظية","ابحث عن آية وقارن مواضعها","بحث",()->chooseVerse(-1));heading("الوصول السريع");
  String[] label={"الفهرس","البحث","المصاحف","علاماتي","التسميع","الإعدادات"};Runnable[] functions={()->index(0),this::find,this::library,this::marks,()->{hide();test();},this::settings};
  for(int i=0;i<6;i+=2){LinearLayout line=box(true);for(int k=i;k<i+2;k++){if(k>i)line.addView(new View(this),dp(10),1);LinearLayout tile=box(false);tile.setGravity(Gravity.CENTER);tile.setPadding(dp(4),dp(12),dp(4),dp(8));tile.setBackground(round(card,19));badge(tile,new int[]{0,1,3,4,5,2}[k],night?0xffa2bcff:new int[]{0xff365ad7,0xff00777c,0xff954059,0xff7652be,0xff267155,0xff42507f}[k]);TextView caption=tx(label[k],17,ink);caption.setGravity(Gravity.CENTER);tile.addView(caption,W,H);tap(tile,functions[k]);flex(line,tile);}put(line);}
  heading("مكتبتك");row("٤ مصاحف على الجهاز","حفص عن عاصم • متاحة دون اتصال","تبديل",this::library);
