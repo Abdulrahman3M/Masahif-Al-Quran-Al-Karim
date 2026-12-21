@@ -9,10 +9,10 @@ B=${TOOLS:-/tmp/sdk/android-15}
 J=${ANDROID_JAR:-/tmp/sdk/android-35/android.jar}
 D=$(mktemp -d "${TMPDIR:-/tmp}/mushaf.XXXXXXXX")
 trap 'rm -rf -- "$D"' EXIT
-src=src/main
+src=src
 java -jar "${ECJ:-/tmp/ecj.jar}" -8 -nowarn -cp "$J" -d "$D" "$src/java"
 "$B/d8" --min-api 29 --lib "$J" --output "$D" "$D"/com/abdulrahman/mushaf/v3/*.class "$D"/com/abdulrahman/mushaf/v3/*/*.class
-"$B/aapt" package -f -M "$src/AndroidManifest.xml" -S "$src/res" -A "$src/assets" -I "$J" -F "$D/app.apk"
+"$B/aapt" package -f -M "$src/AndroidManifest.xml" -S "$src/res" -0 ttf -A "$src/assets" -I "$J" -F "$D/app.apk"
 (cd "$D"; zip -q app.apk classes.dex)
 "$B/zipalign" -f 4 "$D/app.apk" "$D/aligned.apk"
 version=$(tr -d '\r\n' < versioning/version.txt)
