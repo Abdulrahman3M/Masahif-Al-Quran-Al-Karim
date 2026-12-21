@@ -23,7 +23,7 @@ public class Reader extends Activity {
  boolean night,visible=true,practice;HashSet<Integer> revealed=new HashSet<>();
  Typeface q,bold,medium,uth;int edition,limit;String[] titles={"الشمرلي المصري","المدينة ١٤٠٥هـ","المدينة ١٤٢٢هـ","المدينة ١٤٣٩هـ"};int[] loc;
  int accent=0xff385bd7;boolean busy;
- Typeface qUnused; LruCache<Integer,Typeface> cache=new LruCache<>(6);
+ LruCache<String,Typeface> cache=new LruCache<>(6);
  int dp(float a){return Math.round(a*getResources().getDisplayMetrics().density);}
  int W=-1,H=-2;
  String ar(int n){return String.format(new Locale("ar"),"%d",n);}
@@ -61,16 +61,56 @@ public class Reader extends Activity {
  search=new String[verses.length()];for(int j=0;j<search.length;j++){JSONArray a=v(j);if(a.optInt(2)==1){starts[a.optInt(0)]=j;names[a.optInt(0)]=a.optString(1);}search[j]=norm(a.optString(4));}
  q=uth;reindex();font(1);font(page);runOnUiThread(this::start);
  }catch(Exception e){runOnUiThread(()->splash.addView(tx("تعذر فتح بيانات المصحف",16,red)));}}).start();}
- Typeface font(int p){if(edition==0||edition==3)return uth;Typeface t=cache.get(p);if(t==null){t=Typeface.createFromAsset(getAssets(),(edition==2?"v2/":"fonts/")+p+".ttf");cache.put(p,t);}return t;}
+ Typeface font(int number){
+     return loadFont(edition,number);
+ }
+
+ Typeface loadFont(int book,int number){
+     if(book==0||book==3)return uth;
+     String path=(book==2?"v2/":"fonts/")+number+".ttf";
+     Typeface cached=cache.get(path);
+     if(cached!=null)return cached;
+     try{
+         android.graphics.fonts.Font face=new android.graphics.fonts.Font.Builder(getAssets(),path).build();
+         android.graphics.fonts.FontFamily family=new android.graphics.fonts.FontFamily.Builder(face).build();
+         Typeface type=new Typeface.CustomFallbackBuilder(family).setStyle(face.getStyle()).build();
+         cache.put(path,type);
+         return type;
+     }catch(IOException error){
+         throw new IllegalStateException(path,error);
+     }
+ }
+
+ int[] indexPages(JSONArray data){
+     int[] index=new int[6236];
+     for(int n=data.length()-1;n>0;n--){
+         JSONArray rows=data.optJSONArray(n);
+         for(int l=0;l<rows.length();l++){
+             JSONArray words=rows.optJSONArray(l).optJSONArray(1);
+             if(words!=null)for(int w=0;w<words.length();w++)index[words.optJSONArray(w).optInt(0)]=n;
+         }
+     }
+     return index;
+ }
  void reindex(){
- limit=pages.length()-1;loc=new int[6236];
- for(int n=limit;n>0;n--){JSONArray rows=pages.optJSONArray(n);for(int l=0;l<rows.length();l++){JSONArray words=rows.optJSONArray(l).optJSONArray(1);if(words!=null)for(int w=0;w<words.length();w++)loc[words.optJSONArray(w).optInt(0)]=n;}}
- page=Math.min(limit,Math.max(1,page));cache.evictAll();}
+ limit=pages.length()-1;loc=indexPages(pages); page=Math.min(limit,Math.max(1,page));}
  int anchor(){if(selected>=0)return selected;JSONArray rows=pages.optJSONArray(page);for(int i=0;i<rows.length();i++){JSONArray words=rows.optJSONArray(i).optJSONArray(1);if(words!=null)return words.optJSONArray(0).optInt(0);}return 0;}
  void change(int target){
  if(busy)return;if(target==edition){hide();return;}
  int id=anchor();busy=true;Toast.makeText(this,"فتح "+titles[target],0).show();
- new Thread(()->{try{JSONArray next=EditionStore.read(getAssets(),target).getJSONArray(1);runOnUiThread(()->{edition=target;pages=next;reindex();busy=false;pref.edit().putInt("edition",target).apply();go(loc[id],id);});
+ new Thread(()->{try{JSONArray next=EditionStore.read(getAssets(),target).getJSONArray(1);
+ int[] positions=indexPages(next);
+ int destination=positions[id];
+ if(destination<1)throw new IOException();
+ loadFont(target,1);
+ loadFont(target,destination);
+ runOnUiThread(()->{
+     if(isDestroyed()||isFinishing())return;
+     edition=target;pages=next;loc=positions;limit=next.length()-1;busy=false;
+     canvas.setLayerType(target==2?View.LAYER_TYPE_SOFTWARE:View.LAYER_TYPE_NONE,null);
+     pref.edit().putInt("edition",target).putInt("page",destination).apply();
+     go(destination,id);
+ });
  }catch(Exception e){runOnUiThread(()->{busy=false;Toast.makeText(this,"تعذر فتح المصحف",0).show();});}}).start();}
  void start(){
  root.removeAllViews();canvas=new Page();root.addView(canvas);
@@ -95,13 +135,15 @@ public class Reader extends Activity {
  GradientDrawable grad(int a,int b,int r){GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{a,b});g.setCornerRadius(dp(r));return g;}
  void badge(LinearLayout parent,int icon,int col){Glyph g=new Glyph(icon);g.color=col;g.setBackground(round((col&0xffffff)|0x1a000000,15));parent.addView(g,dp(46),dp(46));}
   void refresh(){root.setBackgroundColor(paper);bar.setVisibility(visible?0:8);dock.setVisibility(visible?0:8);dock.getChildAt(3).setBackground(practice?round(0xff126960,14):null);dock.getChildAt(3).setSelected(practice);pageLabel.setTextColor(teal);pageLabel.setText(practice?"إنهاء التسميع":titles[edition]+"  ·  "+ar(page));for(int i=0;i<bar.getChildCount();i++)if(bar.getChildAt(i) instanceof Glyph)((Glyph)bar.getChildAt(i)).color=teal;canvas.invalidate();bar.invalidate();}
- void go(int p,int j){if(p<1||p>limit)return;hide();page=p;selected=j;revealed.clear();pref.edit().putInt("page",p).apply();refresh();}
+ void go(int p,int j){if(p<1||p>limit)return;
+ try{font(p);}catch(RuntimeException error){Toast.makeText(this,"تعذر تحميل خط الصفحة، حاول مجددًا",Toast.LENGTH_LONG).show();return;}
+ hide();page=p;selected=j;revealed.clear();pref.edit().putInt("page",p).apply();refresh();}
  void open(int j){go(loc[j],j);}
  void test(){practice=!practice;revealed.clear();selected=-1;visible=true;refresh();Toast.makeText(this,practice?"المس الآية لكشفها ثم المسها لإخفائها":"انتهى التسميع",0).show();}
  class Page extends View{
  Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);ArrayList<RectF> rects=new ArrayList<>();ArrayList<Integer> ids=new ArrayList<>();float width,lineH,left,top;
  GestureDetector gest;
- Page(){super(Reader.this);gest=new GestureDetector(Reader.this,new GestureDetector.SimpleOnGestureListener(){
+ Page(){super(Reader.this);if(edition==2)setLayerType(View.LAYER_TYPE_SOFTWARE,null);gest=new GestureDetector(Reader.this,new GestureDetector.SimpleOnGestureListener(){
  public boolean onDown(MotionEvent e){return true;}
  public boolean onSingleTapUp(MotionEvent e){int j=hit(e);if(practice&&j>=0){if(!revealed.add(j))revealed.remove(j);invalidate();return true;}
  if(e.getY()>getHeight()*.9&&Math.abs(e.getX()-getWidth()/2)<dp(55)){jump();return true;}
