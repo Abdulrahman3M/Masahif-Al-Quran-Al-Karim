@@ -14,7 +14,7 @@ kotlinc "$src/kotlin" -jvm-target 1.8 -Xno-param-assertions -Xno-call-assertions
 mapfile -d "" sources < <(find "$src/java" -name "*.java" -print0)
 javac -encoding UTF-8 --release 8 -cp "$J:$D" -d "$D" "${sources[@]}"
 "$B/d8" --min-api 29 --lib "$J" --output "$D" "$D"/masahif/alquran/alkarim/*.class "$D"/masahif/alquran/alkarim/*/*.class
-"$B/aapt" package -f -M "$src/AndroidManifest.xml" -S "$src/res" -0 ttf -A "$src/assets" -I "$J" -F "$D/app.apk"
+"$B/aapt" package -f -M "$src/AndroidManifest.xml" -S "$src/res" -A "$src/assets" -I "$J" -F "$D/app.apk"
 (cd "$D"; zip -q app.apk classes.dex)
 "$B/zipalign" -f 4 "$D/app.apk" "$D/aligned.apk"
 version=$(tr -d '\r\n' < versioning/version.txt)
