@@ -1,0 +1,21 @@
+المختصر في تفسير القرآن الكريم · مركز تفسير للدراسات القرآنية · إصدار 1.0.0
+https://quranenc.com/ar/browse/arabic_mokhtasar
+التفسير الميسر · نخبة من العلماء · إصدار 1.0.1
+https://quranenc.com/ar/browse/arabic_moyassar
+نصوص الكتابين من موسوعة القرآن الكريم QuranEnc.com دون تعديل. تُرسل الملاحظات إلى المصدر.
+
+المتون التراثية · OpenITI: A Machine-Readable Corpus of Islamicate Texts
+https://doi.org/10.5281/zenodo.3082463
+ترخيص هذه النصوص وفهرستها وتنسيقها للمقاطع CC BY-NC-SA 4.0
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+يظهر رابط النسخة الرقمية مع كل كتاب. بعض المراجع عامة أو جزئية. المستويات اقتراح للتصفح وليست حكمًا على صحة الأقوال. أرقام المقاطع للفهرسة الرقمية وليست صفحات المطبوع. عند اختلاف طبعات المصحف يُرجع إلى الأصل. ظهور مرجع في مجال لا يعني أن كل ما فيه يتناول هذا المجال.
+
+بيانات التحليل الصرفي · https://github.com/mustafa0x/quran-morphology
+Quranic Arabic Corpus · http://corpus.quran.com
+Copyright (C) 2011 Kais Dukes
+License: GNU General Public License · https://corpus.quran.com/license.jsp
+The Quranic Arabic Corpus includes syntactic and morphological annotation of the Quran, and builds on the verified Arabic text distributed by the Tanzil project.
+Permission is granted to copy and distribute verbatim copies of this file, but CHANGING IT IS NOT ALLOWED.
+This annotation can be used in any website or application, provided its source (the Quranic Arabic Corpus) is clearly indicated, and a link is made to http://corpus.quran.com to enable users to keep track of changes.
+This copyright notice shall be included in all verbatim copies of the text, and shall be reproduced appropriately in all works derived from or containing substantial portion of this file.
+التحليل المعروض للمقاطع اللغوية مع رقم الكلمة، وهو اجتهاد بشري. لم تُولّد شروح بديلة للكتب. ألوان التجويد من Quran.com وهي قيد المراجعة.
