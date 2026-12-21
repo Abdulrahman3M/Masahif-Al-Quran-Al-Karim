@@ -26,6 +26,6 @@
 
 ## تطوير التطبيق
 
-يتولى [القارئ](src/java/masahif/alquran/alkarim/Reader.java) عرض الصفحات، وتتوزع وظائف [البيانات](src/java/masahif/alquran/alkarim/data) و[البحث](src/java/masahif/alquran/alkarim/search) و[التنقل](src/java/masahif/alquran/alkarim/ui) في حزم مستقلة. توجد [موارد أندرويد](src/res) و[ملفات القراءة](src/assets) داخل المصدر، وصور صفحة المشروع في [مجلد الغلاف](assets).
+يتولى [القارئ](src/java/masahif/alquran/alkarim/Reader.java) عرض الصفحات، وتستخدم طبعة ١٤٢٢هـ [وحدة رسم الكلمات](src/kotlin/masahif/alquran/alkarim/render/WordOutlines.kt) المكتوبة بلغة Kotlin، وتتوزع وظائف [البيانات](src/java/masahif/alquran/alkarim/data) و[البحث](src/java/masahif/alquran/alkarim/search) و[التنقل](src/java/masahif/alquran/alkarim/ui) في حزم مستقلة. توجد [موارد أندرويد](src/res) و[ملفات القراءة](src/assets) داخل المصدر، وصور صفحة المشروع في [مجلد الغلاف](assets).
 
-للبناء على Linux استخدم Java 21 وأدوات Android Build Tools 35 وملف android.jar للمستوى 36 وZip. اضبط `TOOLS` و`ANDROID_JAR` و`ECJ` و`TMPDIR`، وحدّد مخزن التوقيع عبر `KEYSTORE` ومرّر `PASS` سرًا، ثم شغّل `bash build.sh`.
+للبناء على Linux استخدم Java 21 وKotlin 1.9.22 وأدوات Android Build Tools 35 وملف android.jar للمستوى 36 وZip. اضبط `TOOLS` و`ANDROID_JAR` و`TMPDIR`، وحدّد مخزن التوقيع عبر `KEYSTORE` ومرّر `PASS` سرًا، ثم شغّل `bash build.sh`.

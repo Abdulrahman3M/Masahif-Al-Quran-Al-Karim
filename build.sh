@@ -10,7 +10,9 @@ J=${ANDROID_JAR:-/tmp/sdk/android-36/android.jar}
 D=$(mktemp -d "${TMPDIR:-/tmp}/mushaf.XXXXXXXX")
 trap 'rm -rf -- "$D"' EXIT
 src=src
-java -jar "${ECJ:-/tmp/ecj.jar}" -8 -nowarn -cp "$J" -d "$D" "$src/java"
+kotlinc "$src/kotlin" -jvm-target 1.8 -Xno-param-assertions -Xno-call-assertions -classpath "$J" -d "$D"
+mapfile -d "" sources < <(find "$src/java" -name "*.java" -print0)
+javac -encoding UTF-8 --release 8 -cp "$J:$D" -d "$D" "${sources[@]}"
 "$B/d8" --min-api 29 --lib "$J" --output "$D" "$D"/masahif/alquran/alkarim/*.class "$D"/masahif/alquran/alkarim/*/*.class
 "$B/aapt" package -f -M "$src/AndroidManifest.xml" -S "$src/res" -0 ttf -A "$src/assets" -I "$J" -F "$D/app.apk"
 (cd "$D"; zip -q app.apk classes.dex)

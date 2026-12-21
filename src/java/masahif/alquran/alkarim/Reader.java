@@ -2,6 +2,7 @@ package masahif.alquran.alkarim;
 import masahif.alquran.alkarim.ui.ReaderDock;
 import masahif.alquran.alkarim.data.EditionStore;
 import masahif.alquran.alkarim.search.VerseMatcher;
+import masahif.alquran.alkarim.render.WordOutlines;
 import android.app.*;
 import android.os.*;
 import android.content.*;
@@ -141,6 +142,7 @@ public class Reader extends Activity {
  void open(int j){go(loc[j],j);}
  void test(){practice=!practice;revealed.clear();selected=-1;visible=true;refresh();Toast.makeText(this,practice?"المس الآية لكشفها ثم المسها لإخفائها":"انتهى التسميع",0).show();}
  class Page extends View{
+ final WordOutlines mainWords=new WordOutlines(),openingWords=new WordOutlines();
  Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);ArrayList<RectF> rects=new ArrayList<>();ArrayList<Integer> ids=new ArrayList<>();float width,lineH,left,top;
  GestureDetector gest;
  Page(){super(Reader.this);if(edition==2)setLayerType(View.LAYER_TYPE_SOFTWARE,null);gest=new GestureDetector(Reader.this,new GestureDetector.SimpleOnGestureListener(){
@@ -204,7 +206,12 @@ public class Reader extends Activity {
  void render(Canvas c,JSONArray a,boolean centered,boolean basmala,float cy,float dy){
  p.setTypeface(font(basmala?1:page));p.setTextAlign(Paint.Align.LEFT);p.setTextSize(100);
  int count=a.length()-(basmala?1:0);if(edition==0||edition==3){arabic(c,a,centered,basmala,cy,dy);return;}float total=0;
- for(int i=0;i<count;i++){String g=a.optJSONArray(i).optString(2);for(int k=0;k<g.length();k++)total+=p.measureText(g,k,k+1);}
+ WordOutlines outlines=edition==2?(basmala?openingWords:mainWords):null;
+ if(outlines!=null)outlines.select(p.getTypeface());
+ for(int i=0;i<count;i++){
+     String g=a.optJSONArray(i).optString(2);
+     for(int k=0;k<g.length();k++)total+=outlines==null?p.measureText(g,k,k+1):outlines.width(g,k);
+ }
  if(total<=0)return;
  float factor=width*100/total;if(centered)factor=Math.min(factor,Math.min(width/(page<3?10.2f:13.9f),dy*.72f));
  float size=Math.min(factor,dy*.73f);float x=total*.5f,y=cy+size*.29f;
@@ -215,9 +222,13 @@ public class Reader extends Activity {
  int col=k==4&&pref.getBoolean("numbers",true)?(night?0xffebca83:0xff806632):
  ((k==1&&pref.getBoolean("allah",true))||(k==2&&pref.getBoolean("rab",true))||(k==3&&pref.getBoolean("rahman",false)))?red:ink;
  for(int z=0;z<g.length();z++){
- float advance=p.measureText(g,z,z+1);x-=advance;
+ float advance=outlines==null?p.measureText(g,z,z+1):outlines.width(g,z);x-=advance;
  if(!basmala&&selected==j){p.setColor(0x447388dc);c.drawRect(x,-92,x+advance,44,p);}
- p.setColor(col);if(!hide)c.drawText(g,z,z+1,x,0,p);}
+ p.setColor(col);if(!hide){
+     if(outlines!=null)outlines.draw(c,p,g,z,x);
+     else c.drawText(g,z,z+1,x,0,p);
+ }
+ }
  if(hide){p.setColor(0x40ad9756);c.drawRoundRect(x+3,-21,right-3,-4,8,8,p);}
  if(!basmala){rects.add(new RectF(getWidth()/2f+x*factor/100,cy-dy/2,getWidth()/2f+right*factor/100,cy+dy/2));ids.add(j);}
  }c.restore();
