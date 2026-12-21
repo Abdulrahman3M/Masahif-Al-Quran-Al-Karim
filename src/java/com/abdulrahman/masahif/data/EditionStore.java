@@ -1,7 +1,7 @@
 package com.abdulrahman.masahif.data;
 
 import android.content.res.AssetManager;
-import java.io.ByteArrayOutputStream;
+import java.io.InputStreamReader;
 import java.io.IOException;
 import java.io.InputStream;
 import org.json.JSONArray;
@@ -12,13 +12,22 @@ public final class EditionStore {
 
     private EditionStore() {}
 
-    public static JSONArray read(AssetManager assets, int edition) throws IOException, JSONException {
-        try (InputStream input = assets.open(FILES[edition] + ".mushaf");
-             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[32768];
+    public static JSONArray verses(AssetManager assets) throws IOException, JSONException {
+        return read(assets, "verses.json");
+    }
+
+    public static JSONArray pages(AssetManager assets, int edition) throws IOException, JSONException {
+        return read(assets, FILES[edition] + ".mushaf");
+    }
+
+    private static JSONArray read(AssetManager assets, String name) throws IOException, JSONException {
+        try (InputStream input = assets.open("editions/" + name, AssetManager.ACCESS_STREAMING);
+             InputStreamReader reader = new InputStreamReader(input, "UTF-8")) {
+            char[] buffer = new char[16384];
+            StringBuilder text = new StringBuilder();
             int count;
-            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-            return new JSONArray(output.toString("UTF-8"));
+            while ((count = reader.read(buffer)) != -1) text.append(buffer, 0, count);
+            return new JSONArray(text.toString());
         }
     }
 }

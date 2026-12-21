@@ -57,7 +57,7 @@ public class Reader extends Activity {
  root=new FrameLayout(this);root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);root.setBackgroundColor(paper);
  root.setOnApplyWindowInsetsListener((a,w)->{a.setPadding(w.getSystemWindowInsetLeft(),w.getSystemWindowInsetTop(),w.getSystemWindowInsetRight(),w.getSystemWindowInsetBottom());return w;});
  setContentView(root);LinearLayout splash=box(false);splash.setGravity(17);ImageView logo=new ImageView(this);logo.setImageResource(getApplicationInfo().icon);splash.addView(logo,dp(96),dp(96));splash.addView(tx("مصاحف القرآن الكريم",22,teal));splash.addView(tx("حفص عن عاصم",14,muted));root.addView(splash);
- new Thread(()->{try{JSONArray all=EditionStore.read(getAssets(),edition);verses=all.getJSONArray(0);pages=all.getJSONArray(1);
+ new Thread(()->{try{verses=EditionStore.verses(getAssets());pages=EditionStore.pages(getAssets(),edition);
  search=new String[verses.length()];for(int j=0;j<search.length;j++){JSONArray a=v(j);if(a.optInt(2)==1){starts[a.optInt(0)]=j;names[a.optInt(0)]=a.optString(1);}search[j]=norm(a.optString(4));}
  q=uth;reindex();font(1);font(page);runOnUiThread(this::start);
  }catch(Exception e){runOnUiThread(()->splash.addView(tx("تعذر فتح بيانات المصحف",16,red)));}}).start();}
@@ -98,7 +98,7 @@ public class Reader extends Activity {
  void change(int target){
  if(busy)return;if(target==edition){hide();return;}
  int id=anchor();busy=true;Toast.makeText(this,"فتح "+titles[target],0).show();
- new Thread(()->{try{JSONArray next=EditionStore.read(getAssets(),target).getJSONArray(1);
+ new Thread(()->{try{JSONArray next=EditionStore.pages(getAssets(),target);
  int[] positions=indexPages(next);
  int destination=positions[id];
  if(destination<1)throw new IOException();
