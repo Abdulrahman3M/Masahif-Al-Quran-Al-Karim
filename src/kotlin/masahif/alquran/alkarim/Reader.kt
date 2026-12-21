@@ -350,7 +350,7 @@ class Reader:Activity(){
         if(body.childCount==0)put(label("اضغط مطولًا على آية لحفظها هنا."))
     }
 
-    private val shelf=Shelf(this)
+    private val shelf by lazy { Shelf(this) }
     private val marked by lazy { assets.open("tajweed.json").bufferedReader().use{org.json.JSONArray(it.readText())} }
     private val rule=Regex("<(tajweed|span) class=([a-z_]+)>(.*?)</(tajweed|span)>")
     private fun coloredPage():View{
