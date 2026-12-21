@@ -47,9 +47,13 @@ class Folio(val host:Reader,private val preview:Boolean=false):View(host){
     private val pref=host.pref
     private val ink get()=if(host.night)0xfff6eacf.toInt() else pref.getInt("ink",0xff21180f.toInt())
     private val trim get()=if(host.night)gold else 0xff94611e.toInt()
+    private val zoom get()=pref.getInt("zoom",100).coerceIn(80,160)/100f
+    private var panX=0f
+    private var panY=0f
+    private fun local(value:Float,extent:Int,pan:Float)=(value-extent/2f-pan)/zoom+extent/2f
     private val gesture=GestureDetector(context,object:GestureDetector.SimpleOnGestureListener(){
         override fun onDown(e:MotionEvent)=true
-        fun hit(e:MotionEvent)=hits.firstOrNull{it.first.contains(e.x,e.y)}?.second
+        fun hit(e:MotionEvent)=hits.firstOrNull{it.first.contains(local(e.x,width,panX),local(e.y,height,panY))}?.second
         override fun onLongPress(e:MotionEvent){if(!host.practice)hit(e)?.let{host.verse(it)}}
         override fun onSingleTapUp(e:MotionEvent):Boolean{
             val id=hit(e)
@@ -61,8 +65,17 @@ class Folio(val host:Reader,private val preview:Boolean=false):View(host){
             }
             return true
         }
+        override fun onScroll(a:MotionEvent?,b:MotionEvent,dx:Float,dy:Float):Boolean{
+            if(zoom<=1f)return false
+            val x=width*(zoom-1)/2
+            val y=height*(zoom-1)/2
+            panX=(panX-dx).coerceIn(-x,x)
+            panY=(panY-dy).coerceIn(-y,y)
+            invalidate()
+            return true
+        }
         override fun onFling(a:MotionEvent?,b:MotionEvent,vx:Float,vy:Float):Boolean{
-            if(a==null||abs(vx)<abs(vy)||abs(b.x-a.x)<width*.1f)return false
+            if(zoom>1f||a==null||abs(vx)<abs(vy)||abs(b.x-a.x)<width*.1f)return false
             host.go(host.page+if(b.x>a.x)1 else -1)
             return true
         }
@@ -83,12 +96,17 @@ class Folio(val host:Reader,private val preview:Boolean=false):View(host){
         val w=width.toFloat()
         val h=height.toFloat()
         if(w<1||h<1)return
+        if(!preview){
+            if(zoom<1f){p.color=if(host.night)0xff14283a.toInt() else pref.getInt("paper",0xfffff9eb.toInt());c.drawColor(p.color)}
+            c.translate(panX,panY)
+            c.scale(zoom,zoom,w/2,h/2)
+        }
         val page=host.page
         val layout=host.layout
         val rows=layout.pages.getJSONArray(page)
         hits.clear()
         p.style=Paint.Style.FILL
-        p.color=if(host.night)0xff14283a.toInt() else pref.getInt("paper",0xffffebc7.toInt())
+        p.color=if(host.night)0xff14283a.toInt() else pref.getInt("paper",0xfffff9eb.toInt())
         val radius=min(w,h)*.035f
         c.drawRoundRect(0f,0f,w,h,radius,radius,p)
         if(pref.getBoolean("frame",true)){
@@ -103,7 +121,7 @@ class Folio(val host:Reader,private val preview:Boolean=false):View(host){
         val span=w-2*max(w*.033f,host.dp(pref.getInt("margin",12).coerceIn(5,22)).toFloat())
         if(preview){
             val first=layout.pages.getJSONArray(1).getJSONArray(1).getJSONArray(1)
-            line(c,first,true,true,span,h*.86f,h/2)
+            line(c,first,true,true,span,h*.54f*zoom,h/2)
             return
         }
         val dy=min((h-radius*3)/rows.length(),span*.18f)
@@ -149,7 +167,7 @@ class Folio(val host:Reader,private val preview:Boolean=false):View(host){
         }
         val sum=widths.sum()
         if(sum<=0)return
-        val size=min(dy*(if(arabic).65f else .73f),span/(if(host.page<3)10f else 14f))
+        val size=min(dy*(if(arabic).65f else .73f),span/(if(preview)7f else if(host.page<3)10f else 14f))
         val gap=when{!arabic->0f;center->16f;else->((span*100/size-sum)/max(1,count-1)).coerceIn(8f,40f)}
         val total=sum+gap*(count-1)
         val sx=min(span/total,when{center->size/100;arabic->size*.0114f;else->Float.MAX_VALUE})
@@ -177,7 +195,7 @@ class Folio(val host:Reader,private val preview:Boolean=false):View(host){
             }
             p.color=when{
                 kind==4 && pref.getBoolean("numbers",true)->trim
-                special->if(host.night)0xffff9797.toInt() else pref.getInt("red",0xffac2332.toInt())
+                special->if(host.night)0xffff9797.toInt() else pref.getInt("red",0xffbd2836.toInt())
                 else->ink
             }
             when{
