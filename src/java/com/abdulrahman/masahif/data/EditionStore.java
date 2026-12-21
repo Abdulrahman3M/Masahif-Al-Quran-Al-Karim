@@ -1,4 +1,4 @@
-package com.abdulrahman.mushaf.v3.data;
+package com.abdulrahman.masahif.data;
 
 import android.content.res.AssetManager;
 import java.io.ByteArrayOutputStream;

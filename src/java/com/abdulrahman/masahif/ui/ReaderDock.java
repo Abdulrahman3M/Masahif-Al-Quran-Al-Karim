@@ -1,4 +1,4 @@
-package com.abdulrahman.mushaf.v3.ui;
+package com.abdulrahman.masahif.ui;
 
 import android.graphics.Color;
 import android.view.Gravity;

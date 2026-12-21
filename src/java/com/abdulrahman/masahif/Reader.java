@@ -1,7 +1,7 @@
-package com.abdulrahman.mushaf.v3;
-import com.abdulrahman.mushaf.v3.ui.ReaderDock;
-import com.abdulrahman.mushaf.v3.data.EditionStore;
-import com.abdulrahman.mushaf.v3.search.VerseMatcher;
+package com.abdulrahman.masahif;
+import com.abdulrahman.masahif.ui.ReaderDock;
+import com.abdulrahman.masahif.data.EditionStore;
+import com.abdulrahman.masahif.search.VerseMatcher;
 import android.app.*;
 import android.os.*;
 import android.content.*;
