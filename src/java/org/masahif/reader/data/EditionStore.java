@@ -1,4 +1,4 @@
-package com.abdulrahman.masahif.data;
+package org.masahif.reader.data;
 
 import android.content.res.AssetManager;
 import java.io.InputStreamReader;

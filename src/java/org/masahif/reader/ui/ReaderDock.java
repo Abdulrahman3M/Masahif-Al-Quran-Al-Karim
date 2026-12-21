@@ -1,4 +1,4 @@
-package com.abdulrahman.masahif.ui;
+package org.masahif.reader.ui;
 
 import android.graphics.Color;
 import android.view.Gravity;

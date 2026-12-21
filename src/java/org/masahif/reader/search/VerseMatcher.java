@@ -1,4 +1,4 @@
-package com.abdulrahman.masahif.search;
+package org.masahif.reader.search;
 
 import java.util.ArrayList;
 import java.util.List;

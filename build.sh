@@ -11,7 +11,7 @@ D=$(mktemp -d "${TMPDIR:-/tmp}/mushaf.XXXXXXXX")
 trap 'rm -rf -- "$D"' EXIT
 src=src
 java -jar "${ECJ:-/tmp/ecj.jar}" -8 -nowarn -cp "$J" -d "$D" "$src/java"
-"$B/d8" --min-api 29 --lib "$J" --output "$D" "$D"/com/abdulrahman/masahif/*.class "$D"/com/abdulrahman/masahif/*/*.class
+"$B/d8" --min-api 29 --lib "$J" --output "$D" "$D"/org/masahif/reader/*.class "$D"/org/masahif/reader/*/*.class
 "$B/aapt" package -f -M "$src/AndroidManifest.xml" -S "$src/res" -0 ttf -A "$src/assets" -I "$J" -F "$D/app.apk"
 (cd "$D"; zip -q app.apk classes.dex)
 "$B/zipalign" -f 4 "$D/app.apk" "$D/aligned.apk"

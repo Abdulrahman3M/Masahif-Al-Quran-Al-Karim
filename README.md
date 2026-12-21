@@ -26,6 +26,6 @@
 
 ## تطوير التطبيق
 
-يتولى [القارئ](src/java/com/abdulrahman/masahif/Reader.java) عرض الصفحات، وتتوزع وظائف [البيانات](src/java/com/abdulrahman/masahif/data) و[البحث](src/java/com/abdulrahman/masahif/search) و[التنقل](src/java/com/abdulrahman/masahif/ui) في حزم مستقلة. توجد [موارد أندرويد](src/res) و[ملفات القراءة](src/assets) داخل المصدر، وصور صفحة المشروع في [مجلد الغلاف](assets).
+يتولى [القارئ](src/java/org/masahif/reader/Reader.java) عرض الصفحات، وتتوزع وظائف [البيانات](src/java/org/masahif/reader/data) و[البحث](src/java/org/masahif/reader/search) و[التنقل](src/java/org/masahif/reader/ui) في حزم مستقلة. توجد [موارد أندرويد](src/res) و[ملفات القراءة](src/assets) داخل المصدر، وصور صفحة المشروع في [مجلد الغلاف](assets).
 
 للبناء على Linux استخدم Java 21 وأدوات Android Build Tools 35 وملف android.jar للمستوى 36 وZip. اضبط `TOOLS` و`ANDROID_JAR` و`ECJ` و`TMPDIR`، وحدّد مخزن التوقيع عبر `KEYSTORE` ومرّر `PASS` سرًا، ثم شغّل `bash build.sh`.
