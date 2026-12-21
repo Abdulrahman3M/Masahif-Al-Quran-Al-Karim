@@ -22,10 +22,10 @@
 
 ## التثبيت والتحديث
 
-يتطلب التطبيق أندرويد ١٠ أو أحدث. نزّل ملف التطبيق من مرفقات الإصدار التجريبي. احتفظ بالنسخة المثبتة عند التحديث لتبقى علاماتك وإعداداتك على الجهاز.
+يتطلب التطبيق أندرويد ١٠ أو أحدث. نزّل ملف التطبيق من مرفقات الإصدار التجريبي. بدءًا من `0.0.1-alpha04` يعتمد التطبيق المعرّف الثابت `masahif.alquran.alkarim`. يُثبّت أول مرة بجانب النسخ السابقة ببيانات منفصلة. احتفظ بنسختك السابقة إذا كنت تحتاج إلى علاماتها وملاحظاتها.
 
 ## تطوير التطبيق
 
-يتولى [القارئ](src/java/org/masahif/reader/Reader.java) عرض الصفحات، وتتوزع وظائف [البيانات](src/java/org/masahif/reader/data) و[البحث](src/java/org/masahif/reader/search) و[التنقل](src/java/org/masahif/reader/ui) في حزم مستقلة. توجد [موارد أندرويد](src/res) و[ملفات القراءة](src/assets) داخل المصدر، وصور صفحة المشروع في [مجلد الغلاف](assets).
+يتولى [القارئ](src/java/masahif/alquran/alkarim/Reader.java) عرض الصفحات، وتتوزع وظائف [البيانات](src/java/masahif/alquran/alkarim/data) و[البحث](src/java/masahif/alquran/alkarim/search) و[التنقل](src/java/masahif/alquran/alkarim/ui) في حزم مستقلة. توجد [موارد أندرويد](src/res) و[ملفات القراءة](src/assets) داخل المصدر، وصور صفحة المشروع في [مجلد الغلاف](assets).
 
 للبناء على Linux استخدم Java 21 وأدوات Android Build Tools 35 وملف android.jar للمستوى 36 وZip. اضبط `TOOLS` و`ANDROID_JAR` و`ECJ` و`TMPDIR`، وحدّد مخزن التوقيع عبر `KEYSTORE` ومرّر `PASS` سرًا، ثم شغّل `bash build.sh`.

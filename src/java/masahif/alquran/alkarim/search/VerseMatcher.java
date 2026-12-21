@@ -1,4 +1,4 @@
-package org.masahif.reader.search;
+package masahif.alquran.alkarim.search;
 
 import java.util.ArrayList;
 import java.util.List;

@@ -1,4 +1,4 @@
-package org.masahif.reader.data;
+package masahif.alquran.alkarim.data;
 
 import android.content.res.AssetManager;
 import java.io.InputStreamReader;

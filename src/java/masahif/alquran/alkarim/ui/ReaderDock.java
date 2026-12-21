@@ -1,4 +1,4 @@
-package org.masahif.reader.ui;
+package masahif.alquran.alkarim.ui;
 
 import android.graphics.Color;
 import android.view.Gravity;
