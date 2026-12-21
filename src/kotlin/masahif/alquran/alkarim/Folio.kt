@@ -39,7 +39,7 @@ class Sky(context:android.content.Context):android.widget.FrameLayout(context){
     }
 }
 
-class Folio(val host:Reader):View(host){
+class Folio(val host:Reader,private val preview:Boolean=false):View(host){
     private val p=Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
     private val hits=ArrayList<Pair<RectF,Int>>()
     private val normal=WordOutlines()
@@ -67,7 +67,7 @@ class Folio(val host:Reader):View(host){
             return true
         }
     })
-    override fun onTouchEvent(e:MotionEvent)=gesture.onTouchEvent(e)
+    override fun onTouchEvent(e:MotionEvent)=!preview && gesture.onTouchEvent(e)
     private fun flower(c:Canvas,x:Float,y:Float,r:Float){
         c.save()
         c.translate(x,y)
@@ -101,6 +101,11 @@ class Folio(val host:Reader):View(host){
                 flower(c,x,y,radius*.78f)
         }
         val span=w-2*max(w*.033f,host.dp(pref.getInt("margin",12).coerceIn(5,22)).toFloat())
+        if(preview){
+            val first=layout.pages.getJSONArray(1).getJSONArray(1).getJSONArray(1)
+            line(c,first,true,true,span,h*.86f,h/2)
+            return
+        }
         val dy=min((h-radius*3)/rows.length(),span*.18f)
         val top=(h-dy*rows.length())/2
         for(i in 0 until rows.length()){

@@ -126,7 +126,7 @@ class Reader:Activity(){
             val top=box(true)
             top.addView(icon(1,"البحث"){find()},dp(46),-1)
             top.flex(button("مصاحف القرآن الكريم",19){books()}.apply{typeface=uth})
-            top.addView(icon(2,"القائمة"){menu()},dp(46),-1)
+            top.addView(icon(2,"الإعدادات"){settings()},dp(46),-1)
             col.addView(top,-1,dp(50))
             val nav=box(true)
             nav.background=shape(0xff102c3b.toInt(),20)
@@ -153,6 +153,7 @@ class Reader:Activity(){
             })
         }
         strip.flex(slider)
+        strip.addView(button("☰",21){menu()}.apply{contentDescription="القائمة"},dp(44),-1)
         strip.addView(button(if(night)"☀" else "☾",22){toggle("night",false);display()},dp(44),-1)
         col.addView(strip,-1,dp(36))
         val dock=box(true)
@@ -222,7 +223,7 @@ class Reader:Activity(){
         row("المتشابهات اللفظية"){find(-1)}
         row("المصاحف والتنزيلات"){books()}
         row("العلامات والملاحظات"){bookmarks()}
-        row("المظهر والقراءة"){settings()}
+        row("الإعدادات والمظهر"){settings()}
         put(label("اضغط مطولًا على آية لمقارنتها أو حفظها. المس وسط الصفحة لإخفاء الأدوات أو إظهارها."))
     }
     private fun jump(){
@@ -369,36 +370,93 @@ class Reader:Activity(){
     private fun toggle(key:String,default:Boolean){
         pref.edit().putBoolean(key,!pref.getBoolean(key,default)).apply()
     }
-    private fun settings(){
-        panel("المظهر والقراءة")
+    private fun settings(offset:Int=0){
+        panel("الإعدادات والمظهر")
+        val scroll=body.parent as ScrollView
+        fun refresh(){
+            val y=scroll.scrollY
+            display()
+            settings(y)
+        }
+        val sample=Folio(this,true)
+        sample.contentDescription="معاينة ورق المصحف والحبر والتلوين"
+        val screen=sheet as LinearLayout
+        screen.getChildAt(1).layoutParams=LinearLayout.LayoutParams(-1,0,1f)
+        screen.addView(sample,1,LinearLayout.LayoutParams(-1,dp(78)).apply{
+            setMargins(dp(14),0,dp(14),dp(6))
+        })
         fun option(title:String,key:String,default:Boolean=true){
-            row(title+if(pref.getBoolean(key,default))"   ✓" else "   ○"){toggle(key,default);display();settings()}
-        }
-        option("الوضع الليلي","night",false);option("زخارف الورق","frame");option("الأدوات عند الفتح","show")
-        option("تلوين لفظ الجلالة","allah");option("تلوين ربّ","rab");option("تلوين الرحمن","rahman",false);option("تمييز الفواصل","numbers")
-        row("هوامش الصفحة · "+ar(pref.getInt("margin",12))){
-            pref.edit().putInt("margin",when(pref.getInt("margin",12)){12->22;22->5;else->12}).apply()
-            display();settings()
-        }
-        fun palette(title:String,key:String,vararg colors:String){
-            put(label(title))
-            val choices=box(true)
-            for(value in colors){
-                val color=Color.parseColor(value)
-                val choice=button("◆"){pref.edit().putInt(key,color).apply();display();settings()}
-                choice.background=shape(color);choice.contentDescription="$title $value"
-                choices.flex(choice)
+            val control=Switch(this).apply{
+                text=title
+                typeface=ui
+                textSize=16f
+                setTextColor(Color.WHITE)
+                background=shape(jade)
+                minHeight=dp(52)
+                setPadding(dp(12),dp(6),dp(12),dp(6))
+                isChecked=pref.getBoolean(key,default)
+                setOnCheckedChangeListener{_,checked->
+                    pref.edit().putBoolean(key,checked).apply()
+                    refresh()
+                }
             }
-            body.addView(choices,-1,dp(44))
+            put(control)
         }
-        palette("الورق","paper","#ffebc7","#ffffff","#eaf3e9","#fff9eb")
-        palette("الحبر","ink","#21180f","#000000","#10274a","#15443e")
-        palette("التمييز","red","#ac2332","#006552","#6a338c")
-        row("استعادة المظهر"){
+        put(label("القراءة",19))
+        option("الوضع الليلي","night",false)
+        option("إظهار الإطار والزخارف","frame")
+        option("إظهار الأدوات عند الفتح","show")
+        row("هوامش الصفحة · "+ar(pref.getInt("margin",12))){
+            val sizes=intArrayOf(5,12,22)
+            AlertDialog.Builder(this).setTitle("هوامش الصفحة")
+                .setSingleChoiceItems(arrayOf("ضيقة","متوسطة","واسعة"),sizes.indexOf(pref.getInt("margin",12))){dialog,i->
+                    pref.edit().putInt("margin",sizes[i]).apply()
+                    dialog.dismiss()
+                    refresh()
+                }.show()
+        }
+        put(label("تلوين الكلمات",19))
+        option("لفظ الجلالة واللهم","allah")
+        option("صيغ ربّ","rab")
+        option("الرحمن والرحيم","rahman",false)
+        option("أرقام الآيات بالذهبي","numbers")
+        put(label("التلوين آلي بحسب اللفظ وقد يختلف المعنى باختلاف السياق.",13))
+        put(label("ألوان القراءة النهارية",19))
+        if(night)put(label("اختيار لون يعيدك إلى الوضع النهاري لمعاينته.",14))
+        fun palette(title:String,key:String,vararg values:String){
+            put(label(title))
+            val chosen=pref.getInt(key,Color.parseColor(values.first()))
+            for(group in values.toList().chunked(5)){
+                val choices=box(true)
+                for(value in group){
+                    val color=Color.parseColor(value)
+                    val choice=button(if(chosen==color)"✓" else "",21){
+                        pref.edit().putInt(key,color).putBoolean("night",false).apply()
+                        refresh()
+                    }
+                    choice.isSelected=chosen==color
+                    choice.setTextColor(if(Color.luminance(color)>.45f)navy else Color.WHITE)
+                    choice.background=shape(color,22)
+                    choice.contentDescription="$title $value"
+                    choices.addView(choice,LinearLayout.LayoutParams(0,dp(46),1f).apply{
+                        setMargins(dp(3),0,dp(3),0)
+                    })
+                }
+                body.addView(choices,-1,dp(52))
+            }
+        }
+        palette("ورق المصحف","paper","#ffebc7","#fff9eb","#f8efd8","#fffdf7","#eaf3e9","#f3f0ea","#ffffff")
+        palette("لون الحبر","ink","#21180f","#201b13","#000000","#153a33","#26324a","#503b2d","#392337","#10274a","#15443e")
+        palette("لون لفظ الجلالة والكلمات المميّزة","red","#ac2332","#bd2836","#a21218","#087456","#7b4592","#214faf","#984700","#006552","#6a338c")
+        row("استعادة المظهر الافتراضي"){
             val edit=pref.edit()
             for(k in listOf("night","show","frame","margin","allah","rab","rahman","numbers","paper","ink","red"))edit.remove(k)
-            edit.apply();display()
+            edit.apply()
+            refresh()
         }
-        put(label("مصاحف القرآن الكريم · 0.0.1-alpha05\nبيانات البحث من Quran.com ونص النسخ من Risan Quran JSON وفق CC BY 4.0. التلوين آلي ومطابقة الطبعات قيد المراجعة.",13))
+        put(label("دليل القراءة",19))
+        put(label("المس وسط الصفحة لإظهار الأدوات أو إخفائها. اسحب يمينًا للتقدم أو يسارًا للرجوع. اضغط مطولًا على آية للحفظ أو المقارنة، والمس رقم الصفحة للانتقال.",15,Color.WHITE))
+        put(label("مصاحف القرآن الكريم · 0.0.1-alpha06\nبيانات البحث من Quran.com ونص النسخ من Risan Quran JSON وفق CC BY 4.0. مطابقة الطبعات قيد المراجعة.",13))
+        scroll.post{scroll.scrollTo(0,offset)}
     }
 }
