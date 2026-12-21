@@ -352,7 +352,7 @@ public class Reader extends Activity {
  palette("red","لون التمييز",new int[]{0xffbd2836,0xffa21218,0xff087456,0xff7b4592,0xff214faf,0xff984700},red);
  row("استعادة المظهر الافتراضي","تبقى العلامات والملاحظات محفوظة","استعادة",()->{SharedPreferences.Editor ed=pref.edit();for(String s:"paper ink red night margin frame numbers show allah rab rahman".split(" "))ed.remove(s);ed.apply();colors();refresh();settings();});
  heading("دليل القراءة");row("لمسة واحدة لإخفاء الأدوات","اسحب يمينًا للتقدم، أو المس الحافة اليسرى. اضغط مطولًا على الآية للملاحظات والمتشابهات. اضغط رقم الصفحة للانتقال.",null,null);
- row("مصاحف القرآن الكريم","الإصدار ٠٫٠٫١ • ألفا ٣  |  بيانات وخطوط V1 من Quran.com، وفهرس QUL ونص البحث من Quran.com ونص النسخ من Risan Quran JSON وفق CC BY 4.0. للمراجعة والاختبار.",null,null);
+ row("مصاحف القرآن الكريم","الإصدار 0.0.1-alpha04  |  بيانات وخطوط V1 من Quran.com، وفهرس QUL ونص البحث من Quran.com ونص النسخ من Risan Quran JSON وفق CC BY 4.0. للمراجعة والاختبار.",null,null);
  }
  class Cover extends View{
  int n;Cover(int i){super(Reader.this);n=i;}
@@ -414,5 +414,5 @@ public class Reader extends Activity {
  TextView use=tx(n==edition?"المصحف الافتراضي":"اختيار وفتح",14,n==edition?Color.WHITE:teal);use.setBackground(round(n==edition?accent:0x159092fe,11));info.addView(use,W,H);
  flex(l,info);if(n==edition){Glyph mark=new Glyph(9);l.addView(mark,dp(29),dp(29));}tap(l,()->change(k));put(l);}
  put(tx("يتبع الشمرلي فهرس الصفحات المصري بخط عثماني بديل. توزيع سطوره تقريبي. تحفظ المكتبة اختيارك وتفتح نفس الآية عند التبديل.",15,muted));
- heading("معلومات النسخة");put(tx("نسخة اختبار خاصة ٠٫٠٫١ ألفا ٣. مطابقة النسخ المطبوعة والتلوين ما زالت قيد المراجعة.",14,muted));}
+ heading("معلومات النسخة");put(tx("نسخة اختبار خاصة 0.0.1-alpha04. مطابقة النسخ المطبوعة والتلوين ما زالت قيد المراجعة.",14,muted));}
 }
