@@ -17,6 +17,6 @@ java -jar "${ECJ:-/tmp/ecj.jar}" -8 -nowarn -cp "$J" -d "$D" "$src/java"
 "$B/zipalign" -f 4 "$D/app.apk" "$D/aligned.apk"
 version=$(tr -d '\r\n' < versioning/version.txt)
 grep -Fq "android:versionName=\"$version\"" "$src/AndroidManifest.xml"
-apk="Mushaf-$version.apk"
+apk="Masahif-$version.apk"
 "$B/apksigner" sign --ks "$K" --ks-pass env:PASS --out "$apk" "$D/aligned.apk"
 "$B/apksigner" verify --verbose "$apk"
