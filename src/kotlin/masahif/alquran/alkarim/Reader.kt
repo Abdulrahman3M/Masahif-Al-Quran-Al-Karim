@@ -186,7 +186,7 @@ class Reader:Activity(){
     private fun close(){
         generation++;task?.cancel(true)
         sheet?.let{root.removeView(it)}
-        sheet=null;settingsChild=false
+        sheet=null;settingsChild=false;studyBack=null
     }
     private fun panel(title:String){
         close()
@@ -230,6 +230,7 @@ class Reader:Activity(){
         panel("مصاحف القرآن الكريم")
         row(editions[layout.book]+" · "+ref(anchor())){close()}
         row("المتشابهات اللفظية"){find(-1)}
+        row("المكتبة القرآنية"){catalog()}
         row("المصاحف والتنزيلات"){books()}
         row("العلامات والملاحظات"){bookmarks()}
         row("الإعدادات والمظهر"){settings()}
@@ -327,7 +328,14 @@ class Reader:Activity(){
     }
     fun verse(id:Int){
         panel(ref(id));put(ayah(text(id)))
+        val sections=topics()
+        choices(sections){study(id,sections[it])}
         row("المتشابهات اللفظية"){similar(id)}
+        row("المكتبة القرآنية"){catalog()}
+        choices(listOf("الآية السابقة","مشاركة","الآية التالية")){n->
+            if(n==1)launch(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,text(id)+"\n"+ref(id)),"مشاركة الآية"))
+            else if(id+n-1 in library.verses.indices)verse(id+n-1)
+        }
         row("نسخ الآية"){
             getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(ref(id),text(id)))
             close()
@@ -341,6 +349,277 @@ class Reader:Activity(){
                 .setPositiveButton("حذف"){_,_->pref.edit().remove(key).apply();close()}.show()
         }
     }
+    private val knowledge by lazy { Knowledge(applicationContext) }
+    private var studyBack:(()->Unit)?=null
+    private val levels=listOf("مبتدئ","متوسط","متقدم")
+    private val studySize get()=pref.getInt("study-size",19).coerceIn(15,32)
+    private fun studyText(s:String)=label(s,studySize,Color.WHITE).apply{
+        gravity=Gravity.START
+        setLineSpacing(dp(6).toFloat(),1f)
+        setTextIsSelectable(true)
+        setPadding(dp(12),dp(10),dp(12),dp(10))
+        background=shape(0xff10283a.toInt())
+    }
+    private fun choices(names:List<String>,current:Int=-1,choose:(Int)->Unit){
+        val group=box(true)
+        val scroll=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false}
+        names.forEachIndexed{i,name->
+            val v=button(name,14){choose(i)}.apply{
+                setPadding(dp(14),dp(5),dp(14),dp(5))
+                background=shape(if(i==current)jade else 0xff10293d.toInt(),18)
+                setTextColor(if(i==current)Color.WHITE else gold)
+            }
+            group.addView(v,LinearLayout.LayoutParams(-2,-2).apply{marginEnd=dp(6)})
+            if(i==current)v.post{scroll.scrollTo((v.left+v.right-scroll.width)/2,0)}
+        }
+        scroll.addView(group)
+        put(scroll)
+    }
+    private fun textSizeBar(refresh:()->Unit){
+        choices(listOf("تصغير","حجم الخط · "+ar(studySize),"تكبير")){n->
+            pref.edit().putInt("study-size",if(n==1)19 else (studySize+(n-1)*2).coerceIn(15,32)).apply()
+            refresh()
+        }
+    }
+    private fun <T> fetch(read:()->T,show:(T)->Unit){
+        val stamp=generation
+        val progress=label("جارٍ فتح المحتوى…")
+        put(progress)
+        task=worker.submit{
+            val result=runCatching(read)
+            runOnUiThread{
+                if(stamp==generation && !isDestroyed && !isFinishing){
+                    body.removeView(progress)
+                    result.fold(show){put(label("تعذر فتح الكتاب. تحقق من المساحة أو أعد استيراد المكتبة."))}
+                }
+            }
+        }
+    }
+    private fun pickLibrary(){
+        launch(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),true,84)
+    }
+    private fun manageLibrary(){
+        panel("إدارة المكتبات")
+        studyBack={settings()}
+        put(label("المكتبة القرآنية",20))
+        card("الكتب الأساسية","٧ كتب · مدمجة مع التطبيق",true){catalog()}
+        val ready=knowledge.ready
+        card("المكتبة الموسّعة",if(ready)"٧٤ كتابًا · فتح المكتبة" else "استيراد ملف المكتبة · ٢٨٧ م.ب",ready){
+            if(ready)catalog() else pickLibrary()
+        }
+        if(ready){
+            row("إعادة استيراد المكتبة"){pickLibrary()}
+            row("إزالة المكتبة الموسّعة"){confirmRemove(false)}
+        }
+        put(label("المصاحف",20))
+        card("القراءات العشر",if(shelf.ready)"٢٠ رواية · فتح" else "استيراد قاعدة القراءات",shelf.ready){
+            if(shelf.ready)books() else pickReadings()
+        }
+        if(shelf.ready){
+            row("إعادة استيراد القراءات"){pickReadings()}
+            row("إزالة قاعدة القراءات"){confirmRemove(true)}
+        }
+        put(label("تُنسخ الملفات إلى مساحة التطبيق بعد التحقق منها. استخدم مرفقات الإصدار 0.0.2 فقط.",14,Color.WHITE))
+        row("تفضيلات الدراسة"){studyPrefs()}
+    }
+    private fun confirmRemove(readings:Boolean){
+        AlertDialog.Builder(this).setTitle(if(readings)"إزالة القراءات؟" else "إزالة المكتبة الموسّعة؟")
+            .setMessage("تُحذف النسخة المستوردة فقط. يبقى الملف الأصلي وعلاماتك محفوظة.")
+            .setNegativeButton("إلغاء",null).setPositiveButton("إزالة"){_,_->
+                if(!(if(readings)shelf.remove() else knowledge.remove()))message("تعذرت الإزالة")
+                manageLibrary()
+            }.show()
+    }
+    private fun topics():List<String>{
+        val order=pref.getString("topics","").orEmpty().split('|')
+        return (order+knowledge.groups.keys).distinct().filter{it in knowledge.groups && !pref.getBoolean("hidden:"+it,false)}
+    }
+    private fun studyPrefs(){
+        panel("تفضيلات الدراسة");studyBack={manageLibrary()}
+        textSizeBar{studyPrefs()}
+        put(label("المستوى المفضّل"))
+        choices(levels,pref.getInt("level",0)){pref.edit().putInt("level",it).apply();studyPrefs()}
+        put(label("اختر الكتاب من صفحة الآية لتثبيته تلقائيًا. اضغط على اسم القسم لتقديمه أو إخفائه.",15,Color.WHITE))
+        val shown=topics()
+        for(name in (shown+knowledge.groups.keys).distinct()){
+            row(name+if(name in shown)"" else " · مخفي"){
+                AlertDialog.Builder(this).setTitle(name).setItems(arrayOf("نقل إلى البداية","إخفاء","إظهار")){_,n->
+                    val edit=pref.edit()
+                    if(n==0)edit.putString("topics",(listOf(name)+shown).distinct().joinToString("|"))
+                    if(n!=1||shown.size>1)edit.putBoolean("hidden:"+name,n==1)
+                    edit.apply();studyPrefs()
+                }.show()
+            }
+        }
+    }
+    private fun catalog(){
+        panel("المكتبة القرآنية")
+        val last=knowledge.books[pref.getString("lastBook","")]
+        if(last!=null && knowledge.available(last))card("متابعة القراءة",last.title,true){readBook(last,pref.getInt("page:"+last.key,0)){catalog()}}
+        choices(listOf("بحث عن كتاب","إدارة المكتبات","المصادر")){n->
+            when(n){
+                0->{
+                    panel("بحث عن كتاب");studyBack={catalog()}
+                    val q=input("اسم الكتاب أو المؤلف")
+                    val matches=box()
+                    put(matches)
+                    fun lookup(){
+                        matches.removeAllViews()
+                        for(b in knowledge.books.values.filter{normalize(it.title+" "+it.author).contains(normalize(q.text.toString()))})
+                            matches.addView(button(b.title+" · "+b.author){if(knowledge.available(b))readBook(b,pref.getInt("page:"+b.key,0)){catalog()} else pickLibrary()},-1,-2)
+                    }
+                    q.addTextChangedListener(object:TextWatcher{
+                        override fun beforeTextChanged(s:CharSequence?,a:Int,b:Int,c:Int){}
+                        override fun onTextChanged(s:CharSequence?,a:Int,b:Int,c:Int){}
+                        override fun afterTextChanged(s:Editable?){lookup()}
+                    })
+                    lookup()
+                }
+                1->manageLibrary()
+                else->{
+                    panel("المصادر والتراخيص");studyBack={catalog()}
+                    put(studyText(assets.open("knowledge/credits.txt").bufferedReader().use{it.readText()}))
+                }
+            }
+        }
+        put(label(if(knowledge.ready)"٨١ كتابًا · ١٦ مجالًا" else "٧ كتب مدمجة · ٧٤ كتابًا اختياريًا",16,Color.WHITE))
+        for(name in topics()){
+            val all=knowledge.groups.getValue(name)
+            val count=all.count{knowledge.available(it)}
+            card(name,if(count==0)"ضمن المكتبة الموسعة" else ar(count)+" من ٦ متاحة · "+all.first().title){subject(name)}
+        }
+    }
+    private fun subject(name:String){
+        panel(name);studyBack={catalog()}
+        val books=knowledge.groups.getValue(name)
+        for(level in levels.indices){
+            put(label(levels[level],19))
+            for(b in books.drop(2*level).take(2)){
+                val ready=knowledge.available(b)
+                card(b.title,b.author+" · "+if(b.core)"مدمج" else if(ready)"متاح" else "استيراد المكتبة",ready){
+                    if(ready)readBook(b,pref.getInt("page:"+b.key,0)){subject(name)} else pickLibrary()
+                }
+            }
+        }
+    }
+    private fun readBook(b:Reference,index:Int,back:()->Unit){
+        val n=index.coerceIn(0,b.total-1)
+        panel("قراءة الكتاب");studyBack=back
+        put(label(b.title,20))
+        put(label(b.author+" · مقطع "+ar(n+1)+" من "+ar(b.total),14,Color.WHITE))
+        fun move(next:Int){if(next in 0 until b.total)readBook(b,next,back)}
+        fun nav(){
+            val line=box(true)
+            line.flex(button("السابق"){move(n-1)})
+            line.flex(button("الفهرس والبحث"){bookIndex(b,n,back)},2f)
+            line.flex(button("التالي"){move(n+1)})
+            line.background=shape(jade)
+            put(line)
+        }
+        nav()
+        textSizeBar{move(n)}
+        fetch({knowledge.passage(b,n)}){part->
+            pref.edit().putInt("page:"+b.key,n).putString("lastBook",b.key).apply()
+            put(label(part.heading))
+            put(studyText(part.body))
+            nav()
+            row("نسخ المقطع مع المرجع"){copyStudy(b,part.heading,part.body)}
+            put(label(b.source,12,Color.WHITE).apply{setTextIsSelectable(true)})
+        }
+    }
+    private fun copyStudy(b:Reference,title:String,value:String){
+        getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(title,value+"\n"+b.title+" · "+b.author+" · "+title+"\n"+b.source))
+    }
+    private fun bookIndex(b:Reference,n:Int,back:()->Unit,term:String="",from:Int=0){
+        panel("فهرس الكتاب");studyBack={readBook(b,n,back)}
+        put(label(b.title))
+        val q=input("كلمة أو رقم مقطع");q.setText(term)
+        row("بحث أو انتقال"){
+            val s=q.text.toString().trim()
+            val pos=s.toIntOrNull()
+            if(pos!=null && pos in 1..b.total)readBook(b,pos-1,back) else bookIndex(b,n,back,s)
+        }
+        fetch({knowledge.search(b,term,from)}){hits->
+            if(hits.isEmpty())put(label("لا توجد نتائج أخرى"))
+            for((pos,title) in hits)row(ar(pos+1)+" · "+title){readBook(b,pos,back)}
+            if(hits.size==30 && hits.last().first<b.total-1)row("المزيد"){bookIndex(b,n,back,term,hits.last().first+1)}
+        }
+    }
+    private fun study(id:Int,name:String,explicit:Int?=null,second:Int?=null){
+        val list=knowledge.groups.getValue(name)
+        val position=explicit ?: list.indexOfFirst{it.key==pref.getString("default:"+name,"") && knowledge.available(it)}.takeIf{it>=0}
+            ?: (pref.getInt("level",0)*2).takeIf{knowledge.available(list[it])} ?: list.indexOfFirst{knowledge.available(it)}.coerceAtLeast(0)
+        panel(ref(id));studyBack={verse(id)}
+        put(ayah(text(id)))
+        val names=topics()
+        choices(names,names.indexOf(name)){study(id,names[it])}
+        if(name=="المتشابهات")row("البحث عن المتشابهات ومقارنتها"){similar(id)}
+        fun choose(compare:Boolean){
+            val options=list.mapIndexed{i,b->levels[i/2]+" · "+b.title+if(knowledge.available(b))"" else " · استيراد"}.toTypedArray()
+            AlertDialog.Builder(this).setTitle(if(compare)"مقارنة بكتاب آخر" else name).setItems(options){_,n->
+                if(!knowledge.available(list[n]))pickLibrary()
+                else if(compare)study(id,name,position,n)
+                else{
+                    pref.edit().putString("default:"+name,list[n].key).apply()
+                    study(id,name,n)
+                }
+            }.show()
+        }
+        row(list[position].title+"  ▾"){choose(false)}
+        choices(listOf("مقارنة كتابين","تصغير","تكبير","عودة للمصحف")){n->
+            when(n){
+                0->choose(true)
+                3->close()
+                else->{pref.edit().putInt("study-size",(studySize+if(n==1)-2 else 2).coerceIn(15,32)).apply();study(id,name,position,second)}
+            }
+        }
+        val selected=listOfNotNull(position,second).distinct().map{list[it]}.filter{knowledge.available(it)}
+        if(selected.isEmpty()){row("استيراد المكتبة الموسّعة"){pickLibrary()};return}
+        val sura=library.verses[id].getInt(0)
+        fetch({
+            val detail=when(name){
+                "النحو والصرف"->knowledge.morph(id)
+                "التجويد"->tajweedRules(id)
+                "الوقف والابتداء"->stopSigns(id)
+                else->""
+            }
+            detail to selected.map{b->
+                val matches=knowledge.linked(b,id)
+                Triple(b,matches.isEmpty(),matches.ifEmpty{knowledge.linked(b,-sura)})
+            }
+        }){(detail,entries)->
+            if(detail.isNotEmpty()){
+                put(studyText(detail))
+                if(name=="النحو والصرف")put(label("تحليل المقاطع · Quranic Arabic Corpus · corpus.quran.com",13))
+            }
+            for((b,general,parts) in entries){
+                put(label(b.title+" · "+b.author,17))
+                if(general)put(label(if(parts.isEmpty())"لا يوجد نص مفهرس لهذه الآية. يمكنك البحث في الكتاب." else "من باب السورة · ليس خاصًا بهذه الآية",14,Color.WHITE))
+                if(parts.isNotEmpty()){
+                    put(label(parts.first().heading,14))
+                    val value=if(general)parts.first().body else parts.joinToString(""){it.body}
+                    put(studyText(value))
+                    row("نسخ مع المرجع"){copyStudy(b,parts.first().heading,value)}
+                }
+                val start=parts.firstOrNull()?.n?:0
+                row("تصفح الكتاب"){readBook(b,start){study(id,name,position,second)}}
+                put(label(b.source,12,Color.WHITE))
+            }
+        }
+    }
+    private fun stopSigns(id:Int):String{
+        val signs=mapOf('ۖ' to "الوصل أولى",'ۗ' to "الوقف أولى",'ۘ' to "وقف لازم",'ۙ' to "لا تقف هنا",'ۚ' to "وقف جائز",'ۛ' to "تعانق الوقف · قف على أحد الموضعين")
+        return text(id).filter{it in signs}.map{it.toString()+"   "+signs[it]}.joinToString("\n")
+    }
+    private fun tajweedRules(id:Int):String{
+        val labels=mapOf("ham_wasl" to "همزة وصل","laam_shamsiyah" to "لام شمسية","slnt" to "حرف غير منطوق",
+            "madda_normal" to "مد طبيعي","madda_permissible" to "مد جائز","madda_obligatory" to "مد واجب",
+            "madda_necessary" to "مد لازم","ghunnah" to "غنة","ikhafa" to "إخفاء","ikhafa_shafawi" to "إخفاء شفوي",
+            "iqlab" to "إقلاب","idgham_ghunnah" to "إدغام بغنة","idgham_wo_ghunnah" to "إدغام بغير غنة",
+            "idgham_shafawi" to "إدغام شفوي","idgham_mutajanisayn" to "إدغام متجانسين","idgham_mutaqaribayn" to "إدغام متقاربين","qalaqah" to "قلقلة")
+        return rule.findAll(marked.getString(id)).mapNotNull{m->labels[m.groupValues[2]]?.let{m.groupValues[3]+"   ·   "+it}}.joinToString("\n")
+    }
+
     private fun bookmarks(){
         panel("علاماتي")
         for(i in library.verses.indices)if(pref.contains("note$i")){
@@ -421,6 +700,7 @@ class Reader:Activity(){
 
     private fun books(){
         panel("مكتبة المصاحف")
+        row("المكتبة القرآنية · تصفح الكتب"){catalog()}
         if(packs.lite){
             put(label("نزّل حزمة الطبعة ثم اختر ملف ZIP كما هو. بعد الاستيراد تعمل القراءة دون اتصال.",15,Color.WHITE))
             row("استيراد حزمة مصحف من الجهاز"){
@@ -490,6 +770,21 @@ class Reader:Activity(){
         super.onActivityResult(request,result,data)
         val uri=data?.data?:return
         if(result!=RESULT_OK||uri.scheme!="content"||uri.authority.isNullOrBlank())return
+        if(request==84 && !busy){
+            busy=true
+            val status=label("جارٍ التحقق من المكتبة…").apply{setBackgroundColor(navy);isClickable=true}
+            root.addView(status)
+            worker.submit{
+                val ok=runCatching{knowledge.install(uri){percent->runOnUiThread{status.text="استيراد المكتبة · "+ar(percent)+"٪"}}}.isSuccess
+                runOnUiThread{
+                    if(!isDestroyed && !isFinishing){
+                        busy=false;root.removeView(status)
+                        if(ok)catalog() else message("تعذّر الاستيراد. تحقق من ملف المكتبة والمساحة المتاحة.")
+                    }
+                }
+            }
+            return
+        }
         if(request==83 && !busy){
             busy=true
             val progress=label("جارٍ نسخ قاعدة الروايات والتحقق منها…").apply{setBackgroundColor(navy);isClickable=true}
@@ -523,7 +818,7 @@ class Reader:Activity(){
         pref.edit().putBoolean(key,!pref.getBoolean(key,default)).apply()
     }
     private var settingsChild=false
-    private fun backPanel(){when{settingsChild->settings();!::layout.isInitialized->finish();else->close()}}
+    private fun backPanel(){when{studyBack!=null->studyBack?.invoke();settingsChild->settings();!::layout.isInitialized->finish();else->close()}}
     private enum class Section(val title:String,val detail:String,val icon:Int){
         READING("الخط والقراءة","حجم الخط، الهوامش وأدوات القراءة",3),
         APPEARANCE("المظهر والألوان","الوضع الليلي، الورق والحبر والزخارف",11),
@@ -538,6 +833,7 @@ class Reader:Activity(){
         panel("الإعدادات")
         put(label("مصاحف القرآن الكريم",22))
         put(label(editions[layout.book]+"   ·   الصفحة "+ar(page),14,Color.WHITE))
+        card("إدارة المكتبات","المكتبة القرآنية والقراءات وتفضيلات الدراسة"){manageLibrary()}
         card("القراءات العشر",if(shelf.ready)"٢٠ رواية · فتح المكتبة" else "استيراد قاعدة SQLite من الجهاز",shelf.ready){
             if(shelf.ready)books() else pickReadings()
         }
@@ -577,7 +873,7 @@ class Reader:Activity(){
         if(section==Section.ABOUT){
             put(label("مصاحف القرآن الكريم",24))
             put(label("مكتبتك القرآنية بين يديك"))
-            put(label("الإصدار 0.0.1-alpha09  ·  بناء ٩",15,Color.WHITE))
+            put(label("الإصدار 0.0.2  ·  بناء ١٠",15,Color.WHITE))
             put(label("سبع طبعات مدمجة دون اتصال. تدعم الطبعات الأربع التفاعلية البحث ومراجعة الحفظ. توزيع سطور الشمرلي تقريبي.",16,Color.WHITE))
             put(label("المصادر والحقوق",18))
             put(label("بيانات القراءة والبحث من Quran.com وQUL ومصادر طبعات المدينة. نص النسخ من Risan Quran JSON بترخيص CC BY 4.0. الطبعة الأميرية والباكستانية من السبيل، والنسخة الملوّنة من أرشيف الإنترنت. الروايات العشرون من السلسلة الفراتية، بحر القراءات. مطابقة الطبعات قيد المراجعة.",15,Color.WHITE))

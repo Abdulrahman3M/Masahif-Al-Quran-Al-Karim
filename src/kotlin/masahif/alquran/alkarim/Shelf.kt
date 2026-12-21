@@ -16,6 +16,7 @@ class Shelf(private val host:Reader){
     private val work=Executors.newSingleThreadExecutor()
     private val database get()=File(host.filesDir,"readings09.sqlite")
     val ready get()=database.isFile
+    fun remove()=database.delete()
     fun stop(){work.shutdownNow()}
 
     fun install(uri:Uri,progress:(Int)->Unit,done:(Boolean)->Unit){
