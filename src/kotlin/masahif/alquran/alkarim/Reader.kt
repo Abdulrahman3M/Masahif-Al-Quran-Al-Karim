@@ -112,7 +112,7 @@ class Reader:Activity(){
             }
         }
     }
-    override fun onDestroy(){generation++;worker.shutdownNow();super.onDestroy()}
+    override fun onDestroy(){generation++;shelf.stop();worker.shutdownNow();super.onDestroy()}
     fun go(n:Int,id:Int=-1){if(n in 1..layout.last)load(layout.book,n,id)}
     private fun open(id:Int)=go(layout.locations[id],id)
     private fun anchor()=if(selected>=0)selected else layout.first[page]
@@ -143,7 +143,8 @@ class Reader:Activity(){
             nav.addView(button("‹",24){go(page+1)},dp(44),-1)
             col.addView(nav,-1,dp(42))
         }
-        val paper=Folio(this)
+        val taj=layout.book!=0 && !practice && pref.getBoolean("tajweed",false)
+        val paper=if(taj)coloredPage() else Folio(this)
         paper.contentDescription=editions[layout.book]+" · "+ar(page)
         col.addView(paper,LinearLayout.LayoutParams(-1,0,1f).apply{setMargins(0,dp(6),0,dp(4))})
         if(!tools)return
@@ -160,6 +161,7 @@ class Reader:Activity(){
             })
         }
         strip.flex(slider)
+        if(layout.book!=0 && !practice)strip.addView(button(if(taj)"الطبعة" else "تجويد",13){toggle("tajweed",false);display()},dp(60),-1)
         strip.addView(button("☰",21){menu()}.apply{contentDescription="القائمة"},dp(44),-1)
         strip.addView(button(if(night)"☀" else "☾",22){toggle("night",false);display()},dp(44),-1)
         col.addView(strip,-1,dp(36))
@@ -348,6 +350,75 @@ class Reader:Activity(){
         if(body.childCount==0)put(label("اضغط مطولًا على آية لحفظها هنا."))
     }
 
+    private val shelf=Shelf(this)
+    private val marked by lazy { assets.open("tajweed.json").bufferedReader().use{org.json.JSONArray(it.readText())} }
+    private val rule=Regex("<(tajweed|span) class=([a-z_]+)>(.*?)</(tajweed|span)>")
+    private fun coloredPage():View{
+        val list=box()
+        val scroll=ScrollView(this).apply{
+            background=shape(if(night)navy else 0xfffff9eb.toInt())
+            addView(list,-1,-2)
+        }
+        val ink=if(night)Color.WHITE else Color.BLACK
+        list.addView(label("آيات كاملة · المد بالأحمر والقلقلة بالأزرق والغنة والإدغام والإخفاء والإقلاب بالأخضر",13,ink))
+        val ids=linkedSetOf<Int>()
+        val lines=layout.pages.getJSONArray(page)
+        for(i in 0 until lines.length()){
+            val line=lines.getJSONArray(i)
+            if(line.getInt(0)<0)continue
+            val words=line.getJSONArray(1)
+            for(j in 0 until words.length())ids.add(words.getJSONArray(j).getInt(0))
+        }
+        val raw=worker.submit<List<String>>{ids.map{marked.getString(it)}}
+        task=worker.submit{
+            val texts=raw.get()
+            runOnUiThread{
+                if(!scroll.isAttachedToWindow)return@runOnUiThread
+                ids.forEachIndexed{index,id->
+                    val v=library.verses[id]
+                    if(v.getInt(2)==1)list.addView(label("سورة "+v.getString(1),18,ink))
+                    val s=texts[index]
+                    val text=SpannableStringBuilder()
+                    var start=0
+                    for(m in rule.findAll(s)){
+                        text.append(s.substring(start,m.range.first))
+                        val name=m.groupValues[2]
+                        val color=when{
+                            name.startsWith("madda")->if(night)"#ff9191" else "#bf1734"
+                            name=="qalaqah"->if(night)"#8bcaff" else "#124ecc"
+                            name in listOf("ham_wasl","laam_shamsiyah","slnt","end")->if(night)"#bdc3ce" else "#646464"
+                            else->if(night)"#62deb7" else "#007254"
+                        }
+                        text.append(m.groupValues[3],android.text.style.ForegroundColorSpan(Color.parseColor(color)),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        start=m.range.last+1
+                    }
+                    text.append(s.substring(start))
+                    list.addView(label(text,26*pref.getInt("zoom",100)/100,ink).apply{
+                        typeface=uth;setLineSpacing(dp(5).toFloat(),1f)
+                        setOnLongClickListener{verse(id);true}
+                        setOnClickListener{toggleTools()}
+                    },-1,-2)
+                }
+            }
+        }
+        return scroll
+    }
+
+    private fun card(title:String,detail:String,active:Boolean=false,action:()->Unit){
+        val item=box(true)
+        item.background=shape(if(active)jade else 0xff112d40.toInt(),18)
+        item.setPadding(dp(12),dp(10),dp(12),dp(10))
+        item.addView(label(if(active)"✓" else "۞",22).apply{background=shape(navy,7)},dp(40),dp(52))
+        val info=box()
+        info.addView(label(title,17,Color.WHITE).apply{gravity=Gravity.START},-1,-2)
+        info.addView(label(detail,13).apply{gravity=Gravity.START},-1,-2)
+        item.addView(info,LinearLayout.LayoutParams(0,-2,1f).apply{marginStart=dp(10)})
+        item.addView(label("‹",22))
+        item.isFocusable=true
+        item.setOnClickListener{action()}
+        put(item)
+    }
+
     private fun books(){
         panel("مكتبة المصاحف")
         if(packs.lite){
@@ -362,12 +433,12 @@ class Reader:Activity(){
             val detail=if(i==0)"٥٢١ صفحة · تنسيق تقريبي" else "٦٠٤ صفحات"
             if(packs.ready(i)){
                 val active=::layout.isInitialized && i==layout.book
-                row((if(active)"✓ " else "")+title+" · "+detail){
+                card(title,detail+if(active)" · قيد القراءة" else " · متاح",active){
                     if(active)close() else load(i,1,if(::layout.isInitialized)anchor() else -1)
                 }
             }else{
                 row("تحميل "+title+" · "+detail){
-                    val link="https://github.com/Abdulrahman3M/Masahif-Al-Quran-Al-Karim/releases/download/v0.0.1-alpha07/"+packs.name(i)
+                    val link="https://github.com/Abdulrahman3M/Masahif-Al-Quran-Al-Karim/releases/download/v0.0.1-alpha08/"+packs.name(i)
                     launch(Intent(Intent.ACTION_VIEW,Uri.parse(link)))
                 }
             }
@@ -376,14 +447,6 @@ class Reader:Activity(){
                 fun link(title:String,url:String){
             row(title){launch(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}
         }
-        put(label("المصاحف المصرية",19))
-        put(label("الشمرلي ضمن الطبعات التفاعلية أعلاه. الطبعة الأميرية مستند خارجي.",14,Color.WHITE))
-        link("مصحف الملك فؤاد · المطبعة الأميرية","https://ar.assabile.com/telecharger-le-coran-pdf/mushaf-amiri-hafs")
-        put(label("المصاحف الباكستانية",19))
-        link("المصحف الباكستاني الملوّن بالتجويد","https://surahquran.com/pakistani-mushaf.html")
-        put(label("لإضافة لاحقة · مصحفا ١٣ و١٥ سطرًا بتخطيط تفاعلي",14,Color.WHITE))
-        put(label("القراءات العشر · عشرون رواية",19))
-        put(label("اختر القارئ ثم الراوي لفتح نسخة من السلسلة الفراتية في المتصفح. لا تتوفر المقارنة والتسميع لهذه المستندات.",14,Color.WHITE))
         val readers=listOf(
             listOf("نافع المدني","قالون","ورش","01/Qalown1.pdf","01/Warsh-Azraq.pdf"),
             listOf("ابن كثير المكي","البزي","قنبل","02/Albazi.pdf","02/Qanbl.pdf"),
@@ -396,14 +459,37 @@ class Reader:Activity(){
             listOf("يعقوب الحضرمي","رويس","روح","09/Roias.pdf","09/Raoh.pdf"),
             listOf("خلف العاشر","إسحاق","إدريس","10/Es7aq.pdf","10/Idrees1.pdf")
         )
-        for(reader in readers){
-            row(reader[0]+"   ·   "+reader[1]+" و"+reader[2]){
-                AlertDialog.Builder(this).setTitle(reader[0])
-                    .setItems(arrayOf(reader[1],reader[2])){_,n->
-                        launch(Intent(Intent.ACTION_VIEW,Uri.parse("https://bhr-q.com/media/attachments/qran/"+reader[n+3])))
-                    }.show()
+        val scans=linkedMapOf(
+            "المطبعة الأميرية المصرية" to "https://www.assabile.com/media/pdf-mushaf/mushaf-amiri-hafs/mushaf-amiri-hafs.pdf",
+            "الباكستاني · ١٥ سطرًا" to "https://www.assabile.com/media/pdf-mushaf/indopak-15-lignes/indopak-15-lignes.pdf",
+            "الباكستاني · تجويد ملوّن" to "https://archive.org/download/alquran16linescolourtajwidiwithcontents/Al%20Quran%20-%2016%20Lines%20Colour%20Tajwidi%20%28With%20Contents%29.pdf"
+        )
+        val groups=readers.map{r->(1..2).associate{n->(r[n]+" عن "+r[0]) to ("https://bhr-q.com/media/attachments/qran/"+r[n+2])}}
+        val all=scans.toMutableMap()
+        groups.forEach{all.putAll(it)}
+        val count=all.values.count{shelf.saved(it)}
+        put(label("المصاحف المصوّرة",20))
+        card(if(count==all.size)"المكتبة محفوظة" else "تنزيل المكتبة المصوّرة كاملة",ar(count)+" من "+ar(all.size)+" على الجهاز · نحو ٣ جيجابايت",count==all.size){
+            shelf.fetch(all){books()}
+        }
+        fun scan(title:String,url:String){
+            val ready=shelf.saved(url)
+            card(title,if(ready)"فتح دون اتصال" else "تنزيل للقراءة دون اتصال",ready){
+                shelf.fetch(mapOf(title to url)){books()}
             }
         }
+        scans.forEach{(title,url)->scan(title,url)}
+        put(label("القراءات العشر · السلسلة الفراتية",19))
+        put(label("اختر القارئ لعرض الروايتين. تحتفظ كل رواية بآخر صفحة قرأتها.",14,Color.WHITE))
+        groups.forEachIndexed{i,pair->
+            val r=readers[i]
+            card(r[0],r[1]+"   •   "+r[2]+"     |     "+ar(pair.values.count{shelf.saved(it)})+" من ٢"){
+                AlertDialog.Builder(this).setTitle(r[0]).setItems(pair.map{(title,url)->title+if(shelf.saved(url))" · فتح" else " · تنزيل"}.toTypedArray()){_,n->
+                    shelf.fetch(pair.entries.elementAt(n).let{mapOf(it.key to it.value)}){books()}
+                }.show()
+            }
+        }
+
         link("فهرس السلسلة الفراتية والطرق الأخرى","https://sites.google.com/view/aboemad1992/aboemad-1")
         put(label("تحميل مصاحف إضافية · مستندات مستقلة"))
         for((title,key) in listOf("ورش" to "warsh","قالون" to "qaloon")){
@@ -482,7 +568,7 @@ class Reader:Activity(){
             AlertDialog.Builder(this).setMessage("استعادة الخط والألوان وإعدادات القراءة؟ سيبقى موضعك وعلاماتك محفوظين.")
                 .setNegativeButton("إلغاء",null).setPositiveButton("استعادة"){_,_->
                     val edit=pref.edit()
-                    for(k in listOf("night","show","frame","margin","zoom","allah","rab","rahman","numbers","paper","ink","red"))edit.remove(k)
+                    for(k in listOf("night","show","frame","margin","zoom","allah","rab","rahman","numbers","tajweed","paper","ink","red"))edit.remove(k)
                     edit.apply();display();settings()
                 }.show()
         }
@@ -493,7 +579,7 @@ class Reader:Activity(){
         if(section==Section.ABOUT){
             put(label("مصاحف القرآن الكريم",24))
             put(label("مكتبتك القرآنية بين يديك"))
-            put(label("الإصدار 0.0.1-alpha07  ·  بناء ٧",15,Color.WHITE))
+            put(label("الإصدار 0.0.1-alpha08  ·  بناء ٨",15,Color.WHITE))
             put(label("يدعم التطبيق أربع طبعات برواية حفص عن عاصم للقراءة والبحث ومراجعة الحفظ دون اتصال. توزيع سطور الشمرلي تقريبي.",16,Color.WHITE))
             put(label("المصادر والحقوق",18))
             put(label("بيانات القراءة والبحث من Quran.com وQUL ومصادر طبعات المدينة. نص النسخ من Risan Quran JSON بترخيص CC BY 4.0. مطابقة الطبعات قيد المراجعة.",15,Color.WHITE))
@@ -602,6 +688,12 @@ class Reader:Activity(){
 
         }else{
         put(label("تلوين الكلمات",19))
+        row("أبيض وأسود"){
+            pref.edit().putBoolean("night",false).putBoolean("tajweed",false).putInt("ink",Color.BLACK).putInt("paper",Color.WHITE)
+                .putBoolean("allah",false).putBoolean("rab",false).putBoolean("rahman",false).putBoolean("numbers",false).apply()
+            refresh()
+        }
+        option("تجويد المدينة · آيات كاملة","tajweed",false)
         option("لفظ الجلالة واللهم","allah")
         option("صيغ ربّ","rab")
         option("الرحمن والرحيم","rahman",false)
