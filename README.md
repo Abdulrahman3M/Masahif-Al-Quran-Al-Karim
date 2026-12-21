@@ -26,6 +26,6 @@
 
 ## تطوير التطبيق
 
-يتولى [القارئ](src/java/masahif/alquran/alkarim/Reader.java) عرض الصفحات، وتستخدم طبعة ١٤٢٢هـ [وحدة رسم الكلمات](src/kotlin/masahif/alquran/alkarim/render/WordOutlines.kt) المكتوبة بلغة Kotlin، وتتوزع وظائف [البيانات](src/java/masahif/alquran/alkarim/data) و[البحث](src/java/masahif/alquran/alkarim/search) و[التنقل](src/java/masahif/alquran/alkarim/ui) في حزم مستقلة. توجد [موارد أندرويد](src/res) و[ملفات القراءة](src/assets) داخل المصدر، وصور صفحة المشروع في [مجلد الغلاف](assets).
+شيفرة التطبيق مكتوبة بالكامل بلغة Kotlin. يدير [القارئ](src/kotlin/masahif/alquran/alkarim/Reader.kt) التنقل والتفاعل، وتتولى [المكتبة](src/kotlin/masahif/alquran/alkarim/Library.kt) فهرسة الطبعات والبحث. ترسم [صفحة المصحف](src/kotlin/masahif/alquran/alkarim/Folio.kt) السطور باستخدام [حدود الكلمات](src/kotlin/masahif/alquran/alkarim/render/WordOutlines.kt) لطبعة ١٤٢٢هـ.
 
-للبناء على Linux استخدم Java 21 وKotlin 1.9.22 وأدوات Android Build Tools 35 وملف android.jar للمستوى 36 وZip. اضبط `TOOLS` و`ANDROID_JAR` و`TMPDIR`، وحدّد مخزن التوقيع عبر `KEYSTORE` ومرّر `PASS` سرًا، ثم شغّل `bash build.sh`.
+للبناء على Linux استخدم JDK 17 وKotlin 1.9.22 وAndroid Build Tools 35 وملف android.jar للمستوى 36 وZip. حدّد `KOTLIN_STDLIB` لمسار مكتبة Kotlin المطابقة للمترجم، واضبط `TOOLS` و`ANDROID_JAR` و`TMPDIR` و`KEYSTORE`. مرّر `PASS` سرًا ثم شغّل `bash build.sh`.

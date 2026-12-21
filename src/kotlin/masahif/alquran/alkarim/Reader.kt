@@ -1,0 +1,404 @@
+package masahif.alquran.alkarim
+
+import android.app.*
+import android.os.*
+import android.content.*
+import android.graphics.*
+import android.graphics.drawable.GradientDrawable
+import android.view.*
+import android.widget.*
+import android.text.*
+import android.net.Uri
+import android.util.LruCache
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+
+class Reader:Activity(){
+    val pref by lazy {getSharedPreferences("reader2",MODE_PRIVATE)}
+    val night get()=pref.getBoolean("night",false)
+    val uth by lazy {Typeface.createFromAsset(assets,"39.ttf")}
+    val ui by lazy {Typeface.createFromAsset(assets,"medium.ttf")}
+    lateinit var library:Library
+    lateinit var layout:Layout
+    lateinit var currentFont:Typeface
+    lateinit var firstFont:Typeface
+    private val fonts=LruCache<String,Typeface>(5)
+    private val worker=Executors.newSingleThreadExecutor()
+    private var task:Future<*>?=null
+    private var generation=0
+    private lateinit var root:Sky
+    private lateinit var body:LinearLayout
+    private var sheet:View?=null
+    private var tools=true
+    private var busy=false
+    var practice=false
+    var selected=-1
+    var page=1
+    val revealed=HashSet<Int>()
+    fun dp(value:Int)=(value*resources.displayMetrics.density+.5f).toInt()
+    private fun ar(n:Int)=String.format(java.util.Locale("ar"),"%d",n)
+    private fun box(horizontal:Boolean=false)=LinearLayout(this).apply{
+        orientation=if(horizontal)LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        gravity=Gravity.CENTER
+    }
+    private fun shape(color:Int,r:Int=14)=GradientDrawable().apply{
+        setColor(color);cornerRadius=dp(r).toFloat();setStroke(dp(1),0x88d7ad61.toInt())
+    }
+    private fun label(s:CharSequence,size:Int=16,color:Int=gold)=TextView(this).apply{
+        text=s;textSize=size.toFloat();setTextColor(color);gravity=Gravity.CENTER
+        typeface=ui;setPadding(dp(4),dp(3),dp(4),dp(3))
+    }
+    private fun button(s:String,size:Int=15,action:()->Unit)=label(s,size).apply{
+        minHeight=dp(44);isFocusable=true;setOnClickListener{action()}
+    }
+    private fun LinearLayout.flex(v:View,weight:Float=1f){
+        addView(v,LinearLayout.LayoutParams(0,-1,weight))
+    }
+    private fun message(s:String)=Toast.makeText(this,s,Toast.LENGTH_LONG).show()
+    override fun onCreate(state:Bundle?){
+        super.onCreate(state)
+        window.statusBarColor=navy;window.navigationBarColor=navy
+        root=Sky(this)
+        root.layoutDirection=View.LAYOUT_DIRECTION_RTL
+        root.setOnApplyWindowInsetsListener{v,i->
+            v.setPadding(i.systemWindowInsetLeft,i.systemWindowInsetTop,i.systemWindowInsetRight,i.systemWindowInsetBottom);i
+        }
+        setContentView(root)
+        tools=pref.getBoolean("show",true)
+        load(pref.getInt("edition",0).coerceIn(0,3),pref.getInt("page",1))
+    }
+    private fun font(book:Int,n:Int):Typeface{
+        if(book==0||book==3)return uth
+        val path=(if(book==2)"v2/" else "fonts/")+"$n.ttf"
+        fonts.get(path)?.let{return it}
+        val face=android.graphics.fonts.Font.Builder(assets,path).build()
+        val family=android.graphics.fonts.FontFamily.Builder(face).build()
+        return Typeface.CustomFallbackBuilder(family).setStyle(face.style).build().also{fonts.put(path,it)}
+    }
+    private fun load(book:Int,n:Int,id:Int=-1){
+        if(busy)return
+        busy=true
+        close()
+        val previous=if(::layout.isInitialized)layout else null
+        val progress=label("جارٍ تجهيز المصحف…",18).apply{setBackgroundColor(navy);isClickable=true}
+        if(previous==null||previous.book!=book)root.addView(progress)
+        worker.submit{
+            try{
+                val data=if(::library.isInitialized)library else Library(assets)
+                val next=if(previous?.book==book)previous else Layout(assets,book)
+                val dest=if(id>=0)next.locations[id] else n.coerceIn(1,next.last)
+                val opening=font(book,1)
+                val face=font(book,dest)
+                runOnUiThread{
+                    if(isDestroyed||isFinishing)return@runOnUiThread
+                    library=data;layout=next;page=dest;selected=id
+                    firstFont=opening;currentFont=face;revealed.clear();busy=false
+                    pref.edit().putInt("edition",book).putInt("page",page).apply()
+                    display()
+                }
+            }catch(e:Exception){
+                runOnUiThread{
+                    busy=false;root.removeView(progress)
+                    if(previous==null)root.addView(button("تعذر فتح المصحف · إعادة المحاولة"){load(book,n,id)})
+                    else message("تعذر فتح الصفحة. احتفظنا بموضعك السابق.")
+                }
+            }
+        }
+    }
+    override fun onDestroy(){generation++;worker.shutdownNow();super.onDestroy()}
+    fun go(n:Int,id:Int=-1){if(n in 1..layout.last)load(layout.book,n,id)}
+    private fun open(id:Int)=go(layout.locations[id],id)
+    private fun anchor()=if(selected>=0)selected else layout.first[page]
+    fun toggleTools(){tools=!tools;display()}
+    private fun icon(number:Int,desc:String,action:()->Unit)=ImageButton(this).apply{
+        setImageResource(resources.getIdentifier("m$number","drawable",packageName))
+        setColorFilter(gold);setBackgroundColor(Color.TRANSPARENT);contentDescription=desc
+        setOnClickListener{action()}
+    }
+    private fun display(){
+        if(busy)return
+        close();root.removeAllViews()
+        val col=box()
+        col.setPadding(dp(8),0,dp(8),0)
+        root.addView(col)
+        val v=library.verses[layout.first[page]]
+        if(tools){
+            val top=box(true)
+            top.addView(icon(1,"البحث"){find()},dp(46),-1)
+            top.flex(button("مصاحف القرآن الكريم",19){books()}.apply{typeface=uth})
+            top.addView(icon(2,"القائمة"){menu()},dp(46),-1)
+            col.addView(top,-1,dp(50))
+            val nav=box(true)
+            nav.background=shape(0xff102c3b.toInt(),20)
+            nav.addView(button("›",24){go(page-1)},dp(44),-1)
+            nav.flex(button("الجزء "+ar(v.getInt(6))+" ▾"){index(1)})
+            nav.flex(button("سورة "+v.getString(1)+" ▾"){index(0)},1.5f)
+            nav.addView(button("‹",24){go(page+1)},dp(44),-1)
+            col.addView(nav,-1,dp(42))
+        }
+        val paper=Folio(this)
+        paper.contentDescription=editions[layout.book]+" · "+ar(page)
+        col.addView(paper,LinearLayout.LayoutParams(-1,0,1f).apply{setMargins(0,dp(6),0,dp(4))})
+        if(!tools)return
+        val strip=box(true)
+        val pages=button(ar(page)+" / "+ar(layout.last),13){jump()}
+        strip.addView(pages,dp(86),-1)
+        val slider=SeekBar(this).apply{
+            max=layout.last-1;progress=page-1
+            contentDescription="الانتقال إلى صفحة"
+            setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+                override fun onProgressChanged(s:SeekBar,n:Int,user:Boolean){pages.text=ar(n+1)+" / "+ar(layout.last);if(user && !s.isPressed)go(n+1)}
+                override fun onStartTrackingTouch(s:SeekBar){}
+                override fun onStopTrackingTouch(s:SeekBar){go(s.progress+1)}
+            })
+        }
+        strip.flex(slider)
+        strip.addView(button(if(night)"☀" else "☾",22){toggle("night",false);display()},dp(44),-1)
+        col.addView(strip,-1,dp(36))
+        val dock=box(true)
+        dock.background=shape(0xff102838.toInt(),26)
+        fun tab(icon:Int,s:String,action:()->Unit){
+            val cell=button(s,12,action)
+            val d=getDrawable(resources.getIdentifier("m$icon","drawable",packageName))!!.mutate()
+            d.setTint(gold);d.setBounds(0,0,dp(25),dp(25))
+            cell.setCompoundDrawables(null,d,null,null)
+            cell.gravity=Gravity.CENTER
+            dock.flex(cell)
+        }
+        tab(0,"الفهرس"){index(0)}
+        tab(3,"المصاحف"){books()}
+        tab(5,if(practice)"إنهاء" else "تسميع"){practice=!practice;revealed.clear();selected=-1;display()}
+        tab(4,"علاماتي"){bookmarks()}
+        tab(13,"ملاحظات"){verse(anchor())}
+        col.addView(dock,-1,dp(62))
+    }
+
+    private fun close(){
+        generation++;task?.cancel(true)
+        sheet?.let{root.removeView(it)}
+        sheet=null
+    }
+    private fun panel(title:String){
+        close()
+        val screen=box()
+        screen.setBackgroundColor(navy)
+        val bar=box(true)
+        bar.addView(button("رجوع"){close()},dp(66),-1)
+        bar.flex(label(title,19))
+        screen.addView(bar,-1,dp(56))
+        body=box();body.gravity=Gravity.TOP
+        body.setPadding(dp(14),dp(6),dp(14),dp(20))
+        screen.addView(ScrollView(this).apply{addView(body,-1,-2)},-1,-1)
+        sheet=screen;root.addView(screen)
+    }
+    override fun onBackPressed(){
+        when{
+            sheet!=null->close()
+            practice->{practice=false;revealed.clear();display()}
+            !tools->toggleTools()
+            else->super.onBackPressed()
+        }
+    }
+    private fun put(view:View){
+        body.addView(view,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
+    }
+    private fun row(s:String,action:()->Unit){
+        put(button(s,16,action).apply{background=shape(jade);setTextColor(Color.WHITE);setPadding(dp(9),dp(12),dp(9),dp(12))})
+    }
+    private fun input(h:String)=EditText(this).apply{
+        hint=h;setHintTextColor(0xffbac8d4.toInt());setTextColor(Color.WHITE)
+        background=shape(0xff132c44.toInt());setPadding(dp(12),dp(12),dp(12),dp(12));setSingleLine()
+        put(this)
+    }
+    private fun ref(id:Int):String{
+        val v=library.verses[id]
+        return v.getString(1)+" · "+ar(v.getInt(2))+" · ص "+ar(layout.locations[id])
+    }
+    private fun text(id:Int)=library.verses[id].getString(3)
+    private fun ayah(value:CharSequence)=label(value,22,Color.WHITE).apply{typeface=uth;setLineSpacing(dp(5).toFloat(),1f)}
+    private fun menu(){
+        panel("مصاحف القرآن الكريم")
+        row(editions[layout.book]+" · "+ref(anchor())){close()}
+        row("المتشابهات اللفظية"){find(-1)}
+        row("المصاحف والتنزيلات"){books()}
+        row("العلامات والملاحظات"){bookmarks()}
+        row("المظهر والقراءة"){settings()}
+        put(label("اضغط مطولًا على آية لمقارنتها أو حفظها. المس وسط الصفحة لإخفاء الأدوات أو إظهارها."))
+    }
+    private fun jump(){
+        panel("الانتقال إلى صفحة")
+        val field=input("من ١ إلى "+ar(layout.last))
+        field.inputType=InputType.TYPE_CLASS_NUMBER
+        row("انتقال"){
+            val n=field.text.toString().toIntOrNull()?:0
+            if(n in 1..layout.last)go(n) else field.error="رقم الصفحة خارج النطاق"
+        }
+    }
+    private fun index(tab:Int){
+        panel("الفهرس")
+        val tabs=box(true)
+        listOf("السور","الأجزاء","الأحزاب").forEachIndexed{i,s->tabs.flex(button(s){index(i)})}
+        body.addView(tabs,-1,dp(48))
+        var prior=0
+        library.verses.forEachIndexed{i,v->
+            val n=v.getInt(if(tab==0)0 else tab+5)
+            if(n!=prior){
+                prior=n
+                val title=when(tab){0->ar(n)+" · "+v.getString(1);1->"الجزء "+ar(n);else->"الحزب "+ar(n)}
+                row(title+"   ·   ص "+ar(layout.locations[i])){open(i)}
+            }
+        }
+    }
+    private fun find(source:Int?=null){
+        panel(when(source){null->"البحث في القرآن";-1->"البحث عن المتشابهات";else->"اختر آية للمقارنة"})
+        val field=input("عبارة أو مرجع مثل ٢:٢٥٥")
+        val owner=body
+        val lookup=Runnable{
+            if(sheet==null||body!==owner)return@Runnable
+            body.removeViews(1,body.childCount-1)
+            val query=normalize(field.text.toString()).map{it.digitToIntOrNull()?.digitToChar()?:it}.joinToString("")
+            if(query.isEmpty())return@Runnable
+            val ids=library.search.indices.filter{i->
+                val v=library.verses[i]
+                i!=source && (query in library.search[i]||query==v.getInt(0).toString()+":"+v.getInt(2))
+            }
+            put(label(ar(ids.size)+" نتيجة"))
+            results(ids,source)
+        }
+        field.addTextChangedListener(object:TextWatcher{
+            override fun beforeTextChanged(s:CharSequence?,a:Int,b:Int,c:Int){}
+            override fun onTextChanged(s:CharSequence?,a:Int,b:Int,c:Int){}
+            override fun afterTextChanged(s:Editable?){field.removeCallbacks(lookup);field.postDelayed(lookup,200)}
+        })
+    }
+    private fun results(ids:List<Int>,source:Int?,start:Int=0){
+        val end=minOf(ids.size,start+12)
+        for(i in start until end){
+            val id=ids[i]
+            val card=box()
+            card.background=shape(0xff132c44.toInt())
+            card.addView(label(ref(id)));card.addView(ayah(text(id)))
+            card.setOnClickListener{when(source){null->open(id);-1->similar(id);else->compare(source,id)}}
+            put(card)
+        }
+        if(end<ids.size)row("عرض المزيد"){body.removeViewAt(body.childCount-1);results(ids,source,end)}
+    }
+    private fun similar(id:Int){
+        panel("المتشابهات · "+ref(id));put(ayah(text(id)))
+        row("مقارنة بآية تختارها"){find(id)}
+        val token=generation
+        val status=label("جارٍ البحث…");put(status)
+        task=worker.submit{
+            val hits=library.matches(id)
+            runOnUiThread{
+                if(token==generation&&!isDestroyed){
+                    status.text=ar(hits.size)+" نتيجة حسب تتابع الكلمات"
+                    results(hits,id)
+                }
+            }
+        }
+    }
+    private fun compare(a:Int,b:Int){
+        panel("مقارنة الآيات")
+        val words=listOf(text(a).split(' '),text(b).split(' '))
+        val same=aligned(words[0],words[1])
+        put(label(if(text(a)==text(b))"النصان متطابقان" else "التظليل يبيّن اختلاف الكلمات والضبط"))
+        listOf(a,b).forEachIndexed{side,id->
+            val s=SpannableString(text(id))
+            var pos=0
+            words[side].forEachIndexed{i,w->
+                if(!same[side][i])s.setSpan(android.text.style.BackgroundColorSpan(if(side==0)0xff85461f.toInt() else jade),pos,pos+w.length,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                pos+=w.length+1
+            }
+            put(ayah(s));row(ref(id)+" · فتح"){open(id)}
+        }
+        row("العودة إلى المتشابهات"){similar(a)}
+        row("اختيار آية أخرى"){find(a)}
+    }
+    fun verse(id:Int){
+        panel(ref(id));put(ayah(text(id)))
+        row("المتشابهات اللفظية"){similar(id)}
+        row("نسخ الآية"){
+            getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(ref(id),text(id)))
+            close()
+        }
+        val key="note$id"
+        val note=input("ملاحظة اختيارية")
+        note.setSingleLine(false);note.setText(pref.getString(key,""))
+        row("حفظ في علاماتي"){pref.edit().putString(key,note.text.toString()).apply();close()}
+        if(pref.contains(key))row("إزالة العلامة والملاحظة"){
+            AlertDialog.Builder(this).setMessage("حذف العلامة وملاحظتها؟").setNegativeButton("إلغاء",null)
+                .setPositiveButton("حذف"){_,_->pref.edit().remove(key).apply();close()}.show()
+        }
+    }
+    private fun bookmarks(){
+        panel("علاماتي")
+        for(i in library.verses.indices)if(pref.contains("note$i")){
+            row(ref(i)+"  "+pref.getString("note$i","")){open(i)}
+            put(button("تعديل الملاحظة"){verse(i)})
+        }
+        if(body.childCount==0)put(label("اضغط مطولًا على آية لحفظها هنا."))
+    }
+
+    private fun books(){
+        panel("مكتبة المصاحف")
+        editions.forEachIndexed{i,name->
+            row((if(i==layout.book)"✓ " else "")+name+" · "+if(i==0)"٥٢١ صفحة · تنسيق تقريبي" else "٦٠٤ صفحات"){
+                if(i==layout.book)close() else load(i,1,anchor())
+            }
+        }
+        put(label("تحميل مصاحف إضافية · مستندات مستقلة"))
+        for((title,key) in listOf("ورش" to "warsh","قالون" to "qaloon")){
+            row("تحميل مصحف $title من المتصفح"){
+                launch(Intent(Intent.ACTION_VIEW,Uri.parse("https://surahquran.com/$key-pdf.html")))
+            }
+        }
+        row("فتح ملف محفوظ"){launch(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf"),true)}
+    }
+    private fun launch(intent:Intent,pick:Boolean=false){
+        try{if(pick)startActivityForResult(intent,81) else startActivity(intent)}
+        catch(e:ActivityNotFoundException){message("لا يوجد تطبيق مناسب للفتح")}
+        catch(e:SecurityException){message("تعذر الوصول إلى الملف")}
+    }
+    override fun onActivityResult(request:Int,result:Int,data:Intent?){
+        super.onActivityResult(request,result,data)
+        val uri=data?.data?:return
+        if(request!=81||result!=RESULT_OK||uri.scheme!="content"||uri.authority.isNullOrBlank())return
+        launch(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+    }
+    private fun toggle(key:String,default:Boolean){
+        pref.edit().putBoolean(key,!pref.getBoolean(key,default)).apply()
+    }
+    private fun settings(){
+        panel("المظهر والقراءة")
+        fun option(title:String,key:String,default:Boolean=true){
+            row(title+if(pref.getBoolean(key,default))"   ✓" else "   ○"){toggle(key,default);display();settings()}
+        }
+        option("الوضع الليلي","night",false);option("زخارف الورق","frame");option("الأدوات عند الفتح","show")
+        option("تلوين لفظ الجلالة","allah");option("تلوين ربّ","rab");option("تلوين الرحمن","rahman",false);option("تمييز الفواصل","numbers")
+        row("هوامش الصفحة · "+ar(pref.getInt("margin",12))){
+            pref.edit().putInt("margin",when(pref.getInt("margin",12)){12->22;22->5;else->12}).apply()
+            display();settings()
+        }
+        fun palette(title:String,key:String,vararg colors:String){
+            put(label(title))
+            val choices=box(true)
+            for(value in colors){
+                val color=Color.parseColor(value)
+                val choice=button("◆"){pref.edit().putInt(key,color).apply();display();settings()}
+                choice.background=shape(color);choice.contentDescription="$title $value"
+                choices.flex(choice)
+            }
+            body.addView(choices,-1,dp(44))
+        }
+        palette("الورق","paper","#ffebc7","#ffffff","#eaf3e9","#fff9eb")
+        palette("الحبر","ink","#21180f","#000000","#10274a","#15443e")
+        palette("التمييز","red","#ac2332","#006552","#6a338c")
+        row("استعادة المظهر"){
+            val edit=pref.edit()
+            for(k in listOf("night","show","frame","margin","allah","rab","rahman","numbers","paper","ink","red"))edit.remove(k)
+            edit.apply();display()
+        }
+        put(label("مصاحف القرآن الكريم · 0.0.1-alpha05\nبيانات البحث من Quran.com ونص النسخ من Risan Quran JSON وفق CC BY 4.0. التلوين آلي ومطابقة الطبعات قيد المراجعة.",13))
+    }
+}
