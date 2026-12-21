@@ -11,10 +11,8 @@ private val alef = Regex("[أإآٱ]")
 private val spaces = Regex("\\s+")
 fun normalize(s:String) = s.replace(marks,"").replace(alef,"ا").replace('ى','ي').trim().replace(spaces," ")
 
-private fun AssetManager.array(name:String) = open("editions/$name").bufferedReader().use { JSONArray(it.readText()) }
-
-class Library(assets:AssetManager) {
-    private val data=assets.array("verses.json")
+class Library(packs:EditionPacks,book:Int) {
+    private val data=packs.array(book,"verses.json")
     val verses=Array(data.length()){data.getJSONArray(it)}
     val search=Array(verses.size){normalize(verses[it].getString(4))}
     val names=verses.associate { it.getInt(0) to it.getString(1) }
@@ -38,8 +36,8 @@ class Library(assets:AssetManager) {
     }
 }
 
-class Layout(assets:AssetManager,val book:Int){
-    val pages=assets.array(files[book]+".mushaf")
+class Layout(packs:EditionPacks,val book:Int){
+    val pages=packs.array(book,files[book]+".mushaf")
     val last=pages.length()-1
     val locations=IntArray(6236)
     val first=IntArray(last+1){-1}

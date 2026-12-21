@@ -14,6 +14,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
 class Reader:Activity(){
+    private val packs by lazy { EditionPacks(this) }
     val pref by lazy {getSharedPreferences("reader2",MODE_PRIVATE)}
     val night get()=pref.getBoolean("night",false)
     val uth by lazy {Typeface.createFromAsset(assets,"39.ttf")}
@@ -65,13 +66,19 @@ class Reader:Activity(){
         }
         setContentView(root)
         tools=pref.getBoolean("show",true)
-        load(pref.getInt("edition",1).coerceIn(0,3),pref.getInt("page",1))
+        val saved=pref.getInt("edition",1).coerceIn(0,3)
+        if(packs.ready(saved))load(saved,pref.getInt("page",1))
+        else{
+            val available=editions.indices.firstOrNull{packs.ready(it)}
+            if(available==null)books() else load(available,1)
+        }
     }
     private fun font(book:Int,n:Int):Typeface{
         if(book==0||book==3)return uth
         val path=(if(book==2)"v2/" else "fonts/")+"$n.ttf"
         fonts.get(path)?.let{return it}
-        val face=android.graphics.fonts.Font.Builder(assets,path).build()
+        val face=if(packs.lite)android.graphics.fonts.Font.Builder(packs.font(book,path)).build()
+            else android.graphics.fonts.Font.Builder(assets,path).build()
         val family=android.graphics.fonts.FontFamily.Builder(face).build()
         return Typeface.CustomFallbackBuilder(family).setStyle(face.style).build().also{fonts.put(path,it)}
     }
@@ -84,8 +91,8 @@ class Reader:Activity(){
         if(previous==null||previous.book!=book)root.addView(progress)
         worker.submit{
             try{
-                val data=if(::library.isInitialized)library else Library(assets)
-                val next=if(previous?.book==book)previous else Layout(assets,book)
+                val data=if(::library.isInitialized)library else Library(packs,book)
+                val next=if(previous?.book==book)previous else Layout(packs,book)
                 val dest=if(id>=0)next.locations[id] else n.coerceIn(1,next.last)
                 val opening=font(book,1)
                 val face=font(book,dest)
@@ -343,11 +350,61 @@ class Reader:Activity(){
 
     private fun books(){
         panel("مكتبة المصاحف")
-        editions.forEachIndexed{i,name->
-            row((if(i==layout.book)"✓ " else "")+name+" · "+if(i==0)"٥٢١ صفحة · تنسيق تقريبي" else "٦٠٤ صفحات"){
-                if(i==layout.book)close() else load(i,1,anchor())
+        if(packs.lite){
+            put(label("نزّل حزمة الطبعة ثم اختر ملف ZIP كما هو. بعد الاستيراد تعمل القراءة دون اتصال.",15,Color.WHITE))
+            row("استيراد حزمة مصحف من الجهاز"){
+                launch(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),true,82)
             }
         }
+        put(label("حفص عن عاصم · طبعات تفاعلية",19))
+        for(i in listOf(1,2,3,0)){
+            val title=editions[i]
+            val detail=if(i==0)"٥٢١ صفحة · تنسيق تقريبي" else "٦٠٤ صفحات"
+            if(packs.ready(i)){
+                val active=::layout.isInitialized && i==layout.book
+                row((if(active)"✓ " else "")+title+" · "+detail){
+                    if(active)close() else load(i,1,if(::layout.isInitialized)anchor() else -1)
+                }
+            }else{
+                row("تحميل "+title+" · "+detail){
+                    val link="https://github.com/Abdulrahman3M/Masahif-Al-Quran-Al-Karim/releases/download/v0.0.1-alpha07/"+packs.name(i)
+                    launch(Intent(Intent.ACTION_VIEW,Uri.parse(link)))
+                }
+            }
+        }
+        put(label("يتبع الشمرلي فهرس الصفحات المصري بخط عثماني بديل. عند تبديل الطبعة ينتقل القارئ إلى موضع الآية.",14,Color.WHITE))
+                fun link(title:String,url:String){
+            row(title){launch(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}
+        }
+        put(label("المصاحف المصرية",19))
+        put(label("الشمرلي ضمن الطبعات التفاعلية أعلاه. الطبعة الأميرية مستند خارجي.",14,Color.WHITE))
+        link("مصحف الملك فؤاد · المطبعة الأميرية","https://ar.assabile.com/telecharger-le-coran-pdf/mushaf-amiri-hafs")
+        put(label("المصاحف الباكستانية",19))
+        link("المصحف الباكستاني الملوّن بالتجويد","https://surahquran.com/pakistani-mushaf.html")
+        put(label("لإضافة لاحقة · مصحفا ١٣ و١٥ سطرًا بتخطيط تفاعلي",14,Color.WHITE))
+        put(label("القراءات العشر · عشرون رواية",19))
+        put(label("اختر القارئ ثم الراوي لفتح نسخة من السلسلة الفراتية في المتصفح. لا تتوفر المقارنة والتسميع لهذه المستندات.",14,Color.WHITE))
+        val readers=listOf(
+            listOf("نافع المدني","قالون","ورش","01/Qalown1.pdf","01/Warsh-Azraq.pdf"),
+            listOf("ابن كثير المكي","البزي","قنبل","02/Albazi.pdf","02/Qanbl.pdf"),
+            listOf("أبو عمرو البصري","الدوري","السوسي","03/Dori-Amroo1.pdf","03/Alsosi.pdf"),
+            listOf("ابن عامر الشامي","هشام","ابن ذكوان","04/Hisham.pdf","04/ebn-thkwan.pdf"),
+            listOf("عاصم الكوفي","شعبة","حفص","05/Shouba.pdf","05/Hafs.pdf"),
+            listOf("حمزة الكوفي","خلف","خلاد","06/Khalf1.pdf","06/Khallad1.pdf"),
+            listOf("الكسائي","أبو الحارث","الدوري","07/Laith1.pdf","07/Dori-kesa'ai1.pdf"),
+            listOf("أبو جعفر المدني","ابن وردان","ابن جماز","08/ebn-wardan.pdf","08/ebn-jamaz.pdf"),
+            listOf("يعقوب الحضرمي","رويس","روح","09/Roias.pdf","09/Raoh.pdf"),
+            listOf("خلف العاشر","إسحاق","إدريس","10/Es7aq.pdf","10/Idrees1.pdf")
+        )
+        for(reader in readers){
+            row(reader[0]+"   ·   "+reader[1]+" و"+reader[2]){
+                AlertDialog.Builder(this).setTitle(reader[0])
+                    .setItems(arrayOf(reader[1],reader[2])){_,n->
+                        launch(Intent(Intent.ACTION_VIEW,Uri.parse("https://bhr-q.com/media/attachments/qran/"+reader[n+3])))
+                    }.show()
+            }
+        }
+        link("فهرس السلسلة الفراتية والطرق الأخرى","https://sites.google.com/view/aboemad1992/aboemad-1")
         put(label("تحميل مصاحف إضافية · مستندات مستقلة"))
         for((title,key) in listOf("ورش" to "warsh","قالون" to "qaloon")){
             row("تحميل مصحف $title من المتصفح"){
@@ -356,22 +413,39 @@ class Reader:Activity(){
         }
         row("فتح ملف محفوظ"){launch(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf"),true)}
     }
-    private fun launch(intent:Intent,pick:Boolean=false){
-        try{if(pick)startActivityForResult(intent,81) else startActivity(intent)}
+    private fun launch(intent:Intent,pick:Boolean=false,code:Int=81){
+        try{if(pick)startActivityForResult(intent,code) else startActivity(intent)}
         catch(e:ActivityNotFoundException){message("لا يوجد تطبيق مناسب للفتح")}
         catch(e:SecurityException){message("تعذر الوصول إلى الملف")}
     }
     override fun onActivityResult(request:Int,result:Int,data:Intent?){
         super.onActivityResult(request,result,data)
         val uri=data?.data?:return
-        if(request!=81||result!=RESULT_OK||uri.scheme!="content"||uri.authority.isNullOrBlank())return
+        if(result!=RESULT_OK||uri.scheme!="content"||uri.authority.isNullOrBlank())return
+        if(request==82 && packs.lite && !busy){
+            busy=true
+            val progress=label("جارٍ التحقق من الحزمة وتثبيتها…").apply{setBackgroundColor(navy);isClickable=true}
+            root.addView(progress)
+            worker.submit{
+                val book=runCatching{packs.install(uri)}.getOrNull()
+                runOnUiThread{
+                    if(!isDestroyed && !isFinishing){
+                        root.removeView(progress);busy=false
+                        if(book==null)message("تعذر الاستيراد. اختر حزمة الإصدار الأصلية وتأكد من المساحة المتاحة.")
+                        else load(book,1,if(::layout.isInitialized)anchor() else -1)
+                    }
+                }
+            }
+            return
+        }
+        if(request!=81)return
         launch(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
     }
     private fun toggle(key:String,default:Boolean){
         pref.edit().putBoolean(key,!pref.getBoolean(key,default)).apply()
     }
     private var settingsChild=false
-    private fun backPanel(){if(settingsChild)settings() else close()}
+    private fun backPanel(){when{settingsChild->settings();!::layout.isInitialized->finish();else->close()}}
     private enum class Section(val title:String,val detail:String,val icon:Int){
         READING("الخط والقراءة","حجم الخط، الهوامش وأدوات القراءة",3),
         APPEARANCE("المظهر والألوان","الوضع الليلي، الورق والحبر والزخارف",11),
@@ -420,7 +494,7 @@ class Reader:Activity(){
             put(label("مصاحف القرآن الكريم",24))
             put(label("مكتبتك القرآنية بين يديك"))
             put(label("الإصدار 0.0.1-alpha07  ·  بناء ٧",15,Color.WHITE))
-            put(label("أربع طبعات برواية حفص عن عاصم للقراءة والبحث ومراجعة الحفظ دون اتصال. توزيع سطور الشمرلي تقريبي.",16,Color.WHITE))
+            put(label("يدعم التطبيق أربع طبعات برواية حفص عن عاصم للقراءة والبحث ومراجعة الحفظ دون اتصال. توزيع سطور الشمرلي تقريبي.",16,Color.WHITE))
             put(label("المصادر والحقوق",18))
             put(label("بيانات القراءة والبحث من Quran.com وQUL ومصادر طبعات المدينة. نص النسخ من Risan Quran JSON بترخيص CC BY 4.0. مطابقة الطبعات قيد المراجعة.",15,Color.WHITE))
             return
