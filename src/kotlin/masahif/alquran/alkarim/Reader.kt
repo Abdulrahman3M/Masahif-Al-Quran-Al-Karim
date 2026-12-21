@@ -444,9 +444,6 @@ class Reader:Activity(){
             }
         }
         put(label("يتبع الشمرلي فهرس الصفحات المصري بخط عثماني بديل. عند تبديل الطبعة ينتقل القارئ إلى موضع الآية.",14,Color.WHITE))
-                fun link(title:String,url:String){
-            row(title){launch(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}
-        }
         val readers=listOf(
             listOf("نافع المدني","قالون","ورش","01/Qalown1.pdf","01/Warsh-Azraq.pdf"),
             listOf("ابن كثير المكي","البزي","قنبل","02/Albazi.pdf","02/Qanbl.pdf"),
@@ -464,37 +461,22 @@ class Reader:Activity(){
             "الباكستاني · ١٥ سطرًا" to "https://www.assabile.com/media/pdf-mushaf/indopak-15-lignes/indopak-15-lignes.pdf",
             "الباكستاني · تجويد ملوّن" to "https://archive.org/download/alquran16linescolourtajwidiwithcontents/Al%20Quran%20-%2016%20Lines%20Colour%20Tajwidi%20%28With%20Contents%29.pdf"
         )
-        val groups=readers.map{r->(1..2).associate{n->(r[n]+" عن "+r[0]) to ("https://bhr-q.com/media/attachments/qran/"+r[n+2])}}
-        val all=scans.toMutableMap()
-        groups.forEach{all.putAll(it)}
-        val count=all.values.count{shelf.saved(it)}
-        put(label("المصاحف المصوّرة",20))
-        card(if(count==all.size)"المكتبة محفوظة" else "تنزيل المكتبة المصوّرة كاملة",ar(count)+" من "+ar(all.size)+" على الجهاز · نحو ٣ جيجابايت",count==all.size){
-            shelf.fetch(all){books()}
-        }
-        fun scan(title:String,url:String){
-            val ready=shelf.saved(url)
-            card(title,if(ready)"فتح دون اتصال" else "تنزيل للقراءة دون اتصال",ready){
-                shelf.fetch(mapOf(title to url)){books()}
+        put(label("الطبعات المصوّرة",19))
+        scans.entries.forEachIndexed{i,entry->
+            card(entry.key,"مدمج · عرض أصلي أو رمادي"){
+                shelf.view(entry.key,-i-1,entry.value.substringAfterLast('/'))
             }
         }
-        scans.forEach{(title,url)->scan(title,url)}
         put(label("القراءات العشر · السلسلة الفراتية",19))
-        put(label("اختر القارئ لعرض الروايتين. تحتفظ كل رواية بآخر صفحة قرأتها.",14,Color.WHITE))
-        groups.forEachIndexed{i,pair->
-            val r=readers[i]
-            card(r[0],r[1]+"   •   "+r[2]+"     |     "+ar(pair.values.count{shelf.saved(it)})+" من ٢"){
-                AlertDialog.Builder(this).setTitle(r[0]).setItems(pair.map{(title,url)->title+if(shelf.saved(url))" · فتح" else " · تنزيل"}.toTypedArray()){_,n->
-                    shelf.fetch(pair.entries.elementAt(n).let{mapOf(it.key to it.value)}){books()}
-                }.show()
-            }
-        }
-
-        link("فهرس السلسلة الفراتية والطرق الأخرى","https://sites.google.com/view/aboemad1992/aboemad-1")
-        put(label("تحميل مصاحف إضافية · مستندات مستقلة"))
-        for((title,key) in listOf("ورش" to "warsh","قالون" to "qaloon")){
-            row("تحميل مصحف $title من المتصفح"){
-                launch(Intent(Intent.ACTION_VIEW,Uri.parse("https://surahquran.com/$key-pdf.html")))
+        if(!shelf.ready){
+            card("استيراد الروايات العشرين","اختر ملف SQLite من جهازك"){pickReadings()}
+        }else{
+            readers.forEachIndexed{i,r->
+                card(r[0],r[1]+"   •   "+r[2],true){
+                    AlertDialog.Builder(this).setTitle(r[0]).setItems(arrayOf(r[1],r[2])){_,n->
+                        shelf.view(r[n+1]+" عن "+r[0],2*i+n,r[n+3].substringAfterLast('/'))
+                    }.show()
+                }
             }
         }
         row("فتح ملف محفوظ"){launch(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf"),true)}
@@ -508,6 +490,16 @@ class Reader:Activity(){
         super.onActivityResult(request,result,data)
         val uri=data?.data?:return
         if(result!=RESULT_OK||uri.scheme!="content"||uri.authority.isNullOrBlank())return
+        if(request==83 && !busy){
+            busy=true
+            val progress=label("جارٍ نسخ قاعدة الروايات والتحقق منها…").apply{setBackgroundColor(navy);isClickable=true}
+            root.addView(progress)
+            shelf.install(uri,{progress.text="جارٍ استيراد القراءات العشر · "+ar(it)+"٪"}){ok->
+                busy=false;root.removeView(progress)
+                if(ok)books() else message("تعذر الاستيراد. اختر قاعدة هذا الإصدار وتأكد من مساحة التخزين.")
+            }
+            return
+        }
         if(request==82 && packs.lite && !busy){
             busy=true
             val progress=label("جارٍ التحقق من الحزمة وتثبيتها…").apply{setBackgroundColor(navy);isClickable=true}
@@ -539,10 +531,16 @@ class Reader:Activity(){
         GUIDE("دليل القراءة","التنقل والتسميع وحفظ العلامات",0),
         ABOUT("عن التطبيق","الإصدار ومصادر المصاحف",13)
     }
+    private fun pickReadings(){
+        launch(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),true,83)
+    }
     private fun settings(){
         panel("الإعدادات")
         put(label("مصاحف القرآن الكريم",22))
         put(label(editions[layout.book]+"   ·   الصفحة "+ar(page),14,Color.WHITE))
+        card("القراءات العشر",if(shelf.ready)"٢٠ رواية · فتح المكتبة" else "استيراد قاعدة SQLite من الجهاز",shelf.ready){
+            if(shelf.ready)books() else pickReadings()
+        }
         for(section in Section.values()){
             val card=box(true)
             card.background=shape(0xff102e40.toInt(),18)
@@ -579,10 +577,10 @@ class Reader:Activity(){
         if(section==Section.ABOUT){
             put(label("مصاحف القرآن الكريم",24))
             put(label("مكتبتك القرآنية بين يديك"))
-            put(label("الإصدار 0.0.1-alpha08  ·  بناء ٨",15,Color.WHITE))
-            put(label("يدعم التطبيق أربع طبعات برواية حفص عن عاصم للقراءة والبحث ومراجعة الحفظ دون اتصال. توزيع سطور الشمرلي تقريبي.",16,Color.WHITE))
+            put(label("الإصدار 0.0.1-alpha09  ·  بناء ٩",15,Color.WHITE))
+            put(label("سبع طبعات مدمجة دون اتصال. تدعم الطبعات الأربع التفاعلية البحث ومراجعة الحفظ. توزيع سطور الشمرلي تقريبي.",16,Color.WHITE))
             put(label("المصادر والحقوق",18))
-            put(label("بيانات القراءة والبحث من Quran.com وQUL ومصادر طبعات المدينة. نص النسخ من Risan Quran JSON بترخيص CC BY 4.0. مطابقة الطبعات قيد المراجعة.",15,Color.WHITE))
+            put(label("بيانات القراءة والبحث من Quran.com وQUL ومصادر طبعات المدينة. نص النسخ من Risan Quran JSON بترخيص CC BY 4.0. الطبعة الأميرية والباكستانية من السبيل، والنسخة الملوّنة من أرشيف الإنترنت. الروايات العشرون من السلسلة الفراتية، بحر القراءات. مطابقة الطبعات قيد المراجعة.",15,Color.WHITE))
             return
         }
         if(section==Section.GUIDE){

@@ -10,21 +10,19 @@ J=${ANDROID_JAR:-/tmp/sdk/android-36/android.jar}
 D=$(mktemp -d "${TMPDIR:-/tmp}/mushaf.XXXXXXXX")
 trap 'rm -rf -- "$D"' EXIT
 src=src
-flavor=${FLAVOR:-Full}
+flavor=Full
 resources="$src/assets"
-case "$flavor" in
-  Lite)
-    python3 tools/packs.py "$D/bundle"
-    resources="$D/bundle/lite"
-    cp "$D"/bundle/*.zip .
-    ;;
-  Full) ;;
-  *) exit 2 ;;
-esac
+offline=${OFFLINE_ASSETS:-private/offline}
+for data in scans/0.pdf scans/1.pdf scans/2.pdf readings.txt; do
+    [[ -s "$offline/$data" ]] || { echo "Missing offline asset $data" >&2; exit 1; }
+done
+mkdir -p "$D/extra/scans"
+cp "$offline"/scans/{0,1,2}.pdf "$D/extra/scans/"
+cp "$offline/readings.txt" "$D/extra/"
 : "${KOTLIN_STDLIB:?Set KOTLIN_STDLIB to the matching kotlin-stdlib jar}"
 kotlinc "$src/kotlin" -jvm-target 1.8 -d "$D/app.jar"
 "$B/d8" --min-api 29 --lib "$J" --output "$D" "$D/app.jar" "$KOTLIN_STDLIB"
-"$B/aapt" package -f -M "$src/AndroidManifest.xml" -S "$src/res" -A "$resources" -I "$J" -F "$D/app.apk"
+"$B/aapt" package -f -M "$src/AndroidManifest.xml" -S "$src/res" -A "$resources" -A "$D/extra" -I "$J" -F "$D/app.apk"
 (cd "$D"; zip -q app.apk classes.dex)
 "$B/zipalign" -f 4 "$D/app.apk" "$D/aligned.apk"
 version=$(tr -d '\r\n' < versioning/version.txt)
